@@ -24,7 +24,7 @@ This checklist covers the Chrome Web Store, Microsoft Edge Add-ons and compatibl
 ## Explaining the permissions
 
 - `storage`: stores the token and companion URL locally.
-- `https://music.youtube.com/*`: reads playback data only on YouTube Music and finds YouTube Music tabs for player commands.
+- `https://music.youtube.com/*`: reads playback data on YouTube Music and finds the tabs that report it. Older companions can send playback commands to the selected tab.
 - `localhost` and `127.0.0.1`: connects to the local companion only.
 - The extension does not request `tabs`. Adding it would display Chrome's "Read your browsing history" warning at installation and require a new review.
 
@@ -35,7 +35,7 @@ Describe the full data flow, including the companion's transfer to Discord. Keep
 - Collected: website activity and website content (track metadata, the current YouTube Music URL).
 - The extension sends playback data only to the local companion at `127.0.0.1`/`localhost`, authenticated with the companion token.
 - The companion passes Rich Presence information to the local Discord desktop app. Discord receives track title, artist, album, cover URL, playback state, timing and links, depending on settings and available metadata, and may display them to other users according to Discord's activity-sharing settings. This is a transfer to a third party outside the device.
-- The mini player can fetch cover images from the supplied image URL; the companion also contacts GitHub for update checks and downloads. See [the privacy notice](EXTENSION_PRIVACY.md#data-sharing).
+- Discord loads the cover when enabled. Older companions with a mini player can also fetch it directly. The companion contacts GitHub for update checks and downloads. See [the privacy notice](EXTENSION_PRIVACY.md#data-sharing).
 - No sale of data or use for creditworthiness or lending purposes. YTMPresence has no analytics, tracking or advertising integration and sends no data to developer-operated collection servers.
 
 Review the dashboard declarations against this flow before submitting. The public listing retrieved during the 2026-11-07 check said that the developer does not collect or use data; that snapshot does not verify the current dashboard answers. Google's [user-data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) requires disclosure even for local data processing. Do not use a blanket "no sharing with third parties" statement for the complete extension-and-companion workflow.
@@ -46,7 +46,6 @@ Prepare screenshots of:
 
 - the extension popup with a connected companion
 - the extension options with the connection test
-- the mini player
 - Discord Rich Presence
 - the tray menu or diagnostics window
 
@@ -80,6 +79,7 @@ The retrieved store page reports 1.4.0, updated 2026-08-10, but comes from a cac
 
 | Version | GitHub release | Store submission | Store review | Store publication | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 1.7.0 | Unreleased | Not uploaded | Not recorded | Not published | Only the extension version changed since 1.6.5. Permissions are unchanged. |
 | 1.6.5 | [Published 2026-11-16](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.5) | Not uploaded as of 2026-11-16 | Not recorded | Not published | Extension identical to 1.6.4 apart from its version number. No permission changes. |
 | 1.6.4 | [Published 2026-11-15](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.4) | Not uploaded as of 2026-11-15 | Not recorded | Not published | Extension change: German texts address the user consistently with "du". No permission changes. |
 | 1.6.3 | [Published 2026-11-15](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.3) | Not uploaded as of 2026-11-15 | Not recorded | Not published | Extension identical to 1.6.2 apart from its version number. No permission changes. |

@@ -1,6 +1,6 @@
 # YTMPresence Extension Privacy Notice
 
-Last updated: 2026-11-15
+Last updated on 2026-12-16
 
 The YTMPresence browser extension sends the current YouTube Music playback state to a local companion app. The companion displays it as Discord Rich Presence.
 
@@ -28,7 +28,7 @@ The extension also stores these settings locally in the browser:
 
 ## What the data is used for
 
-The extension uses this data only to report YouTube Music playback to the local companion. The companion uses it for Discord Rich Presence and the optional mini player.
+The extension reports YouTube Music playback to the local companion. The companion uses it for Discord Rich Presence and shows the current track in the tray menu and diagnostics.
 
 ## Data sharing
 
@@ -48,7 +48,9 @@ Discord receives and processes this information outside the device. Other Discor
 
 The companion token, companion WebSocket URL and extension version are not included in the Rich Presence activity. By default, the activity passes the track's cover URL to Discord when it points to a YouTube Music image host (`*.ytimg.com`, `*.ggpht.com`, or the `lhN`/`ytN` hosts under `googleusercontent.com`). For music videos, it passes the 16:9 version of the same YouTube thumbnail instead. Discord then loads the image from that URL. The companion setting **Show album art in Discord** turns this off; the activity then uses the configured images. The implemented activity fields are defined in [PresenceService.cs](../YTMPresence.Core/PresenceService.cs) and sent by [DiscordIpcClient.cs](../YTMPresence.Core/DiscordIpcClient.cs).
 
-When displaying a cover, the mini player can request the image from the supplied URL if it points to one of the YouTube Music image hosts listed above; it does not load other cover URLs. The companion also contacts GitHub for update checks and downloads. These requests are separate from the extension's local WebSocket connection.
+In this development build, the companion does not download covers. In version 1.6.5 and earlier releases with a mini player, opening that window can load the cover directly. Version 1.6.5 limits these requests to the image hosts listed above.
+
+The companion contacts GitHub for update checks and downloads. These requests are separate from the extension's local WebSocket connection.
 
 YTMPresence has no analytics, tracking or advertising integration and sends no data to developer-operated collection servers. This does not describe Discord's own data processing or mean that the complete workflow stays on the device.
 
@@ -61,10 +63,10 @@ Firefox versions with a built-in consent display list `browsingActivity` and `we
 ## Permissions
 
 - `storage`: stores the token and companion URL locally.
-- `https://music.youtube.com/*`: reads playback data only on YouTube Music and finds open YouTube Music tabs to forward player commands such as play/pause.
+- `https://music.youtube.com/*`: reads playback data on YouTube Music and finds open YouTube Music tabs.
 - `http://127.0.0.1/*` and `http://localhost/*`: connects to the local companion.
 
-The extension does not request the `tabs` permission. It finds YouTube Music tabs through the host permission, uses their IDs and lifecycle events to maintain the selection, and sends player commands only to the selected tab.
+The extension uses tab IDs and lifecycle events to keep track of the selected tab without requesting the `tabs` permission. If an older companion sends a playback command, the extension forwards it only to that tab.
 
 ## Contact
 

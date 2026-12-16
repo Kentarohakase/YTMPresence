@@ -161,16 +161,6 @@ public static class SettingsStore
     s.Assets.PauseSmallImageKey = (s.Assets.PauseSmallImageKey ?? "").Trim().ToLowerInvariant();
     s.Assets.LargeImageText = (s.Assets.LargeImageText ?? "YouTube Music").Trim();
 
-    s.PlayerWindow ??= new PlayerWindowSettings();
-    s.PlayerWindow.Width = ClampDouble(s.PlayerWindow.Width, 460, 1200, 520);
-    s.PlayerWindow.Height = ClampDouble(s.PlayerWindow.Height, 200, 900, 250);
-
-    if (s.PlayerWindow.Left is double left && !double.IsFinite(left))
-      s.PlayerWindow.Left = null;
-
-    if (s.PlayerWindow.Top is double top && !double.IsFinite(top))
-      s.PlayerWindow.Top = null;
-
     // Token automatisch generieren, wenn leer
     s.SecurityToken = (s.SecurityToken ?? "").Trim();
     if (string.IsNullOrWhiteSpace(s.SecurityToken))
@@ -178,11 +168,6 @@ public static class SettingsStore
   }
 
   private static int Clamp(int v, int min, int max) => v < min ? min : (v > max ? max : v);
-  private static double ClampDouble(double v, double min, double max, double fallback)
-  {
-    if (!double.IsFinite(v)) return fallback;
-    return v < min ? min : (v > max ? max : v);
-  }
 
   private static string EnsureSlash(string path) => path.StartsWith('/') ? path : "/" + path;
 

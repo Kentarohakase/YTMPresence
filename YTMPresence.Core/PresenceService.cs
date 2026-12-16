@@ -484,7 +484,6 @@ public sealed class PresenceService
   /// <summary>
   /// Prüft eine Cover-URL ohne Discords Längenlimit: HTTPS auf Port 443, ohne
   /// Userinfo, Leer- oder Steuerzeichen und von einem YouTube-Music-Bild-Host.
-  /// Gilt auch für den Mini-Player, der das Bild selbst lädt.
   /// </summary>
   internal static bool IsYouTubeImageUrl(string? url)
   {

@@ -31,9 +31,9 @@ Edit the short description in `appDescription` in `_locales/<language>/messages.
 
 https://github.com/Kentarohakase/YTMPresence/releases
 
-The extension reads the current track's title, artist, album, cover URL, playback state, timing, links and advertisement status on YouTube Music. It sends these over a local, token-protected WebSocket to the companion app, which can show the track in a mini player.
+The extension reads the current track's title, artist, album, cover URL, playback state, timing, links and advertisement status on YouTube Music. It sends these over a local, token-protected WebSocket to the companion app.
 
-The companion passes track details, the cover URL, playback status, timing and links to the local Discord desktop app for Rich Presence. Discord processes this information outside the device, loads the cover from its URL and may display it to other users according to your Discord activity-sharing settings. The cover can be turned off in the companion settings. The mini player can also load cover images from the supplied image URL. YTMPresence sends no data to developer-operated collection servers.
+The companion sends track details, playback status, timing and links to the Discord desktop app for Rich Presence. If album art is enabled in the companion settings, Discord also receives the cover URL and loads the image. Discord processes this information outside your device and may show it to others depending on your activity-sharing settings. YTMPresence sends no data to developer-operated collection servers.
 
 Features:
 
@@ -41,7 +41,6 @@ Features:
 - Local connection secured by a security token
 - Popup showing companion, token and track status
 - Options page with a connection test
-- Mini player controls through the local companion
 - No external analytics, tracking or advertising services
 
 <a id="german-as-submitted"></a>
@@ -52,9 +51,9 @@ Features:
 
 https://github.com/Kentarohakase/YTMPresence/releases
 
-Die Erweiterung liest auf YouTube Music Titel, Interpret, Album, Cover-URL, Wiedergabestatus, Zeitangaben, Links und Werbestatus des aktuellen Tracks. Sie sendet diese Daten über einen lokalen, tokengeschützten WebSocket an die Companion-App, die den Track in einem Mini-Player anzeigen kann.
+Die Erweiterung liest auf YouTube Music Titel, Interpret, Album, Cover-URL, Wiedergabestatus, Zeitangaben, Links und Werbestatus des aktuellen Tracks. Sie sendet diese Daten über einen lokalen, tokengeschützten WebSocket an die Companion-App.
 
-Für Rich Presence übergibt der Companion Track-Details, Cover-URL, Wiedergabestatus, Zeitangaben und Links an die lokale Discord-Desktop-App. Discord verarbeitet diese Informationen außerhalb des Geräts, lädt das Cover von seiner URL und kann sie anderen Nutzern entsprechend deinen Discord-Aktivitätseinstellungen anzeigen. Das Cover lässt sich in den Companion-Einstellungen abschalten. Der Mini-Player kann außerdem Cover von der übermittelten Bild-URL laden. YTMPresence sendet keine Daten an Server des Entwicklers.
+Für Rich Presence übermittelt die Companion-App Titeldaten, Wiedergabestatus, Zeitangaben und Links an die Discord-Desktop-App. Wenn du Albumcover in den Companion-Einstellungen aktiviert hast, erhält Discord auch die Cover-URL und lädt das Bild. Discord verarbeitet diese Daten außerhalb deines Geräts und kann sie je nach deinen Aktivitätseinstellungen anderen Nutzern anzeigen. YTMPresence sendet keine Daten an Server des Entwicklers.
 
 Funktionen:
 
@@ -62,14 +61,13 @@ Funktionen:
 - Lokale Verbindung über Security Token
 - Popup mit Companion-, Token- und Track-Status
 - Optionsseite mit Verbindungstest
-- Mini-Player-Steuerung über den lokalen Companion
 - Keine externen Analyse-, Tracking- oder Werbedienste
 
 ## Privacy statement for the store
 
 The extension sends YouTube Music metadata and playback state only to the local YTMPresence companion on `localhost` or `127.0.0.1`. The companion passes title, artist, album, cover URL, playback state, timing and links to the Discord desktop app. Discord receives this information outside the device and may show it to other users according to your activity-sharing settings. The companion token is not part of the Rich Presence activity.
 
-The mini player can fetch cover images from the supplied URL, and companion update checks and downloads contact GitHub. YTMPresence has no analytics, tracking or advertising integration and sends no data to developer-operated collection servers.
+Discord loads the cover from its URL when album art is enabled. Older companion versions with a mini player may also fetch the image directly. The companion contacts GitHub for update checks and downloads. YTMPresence has no analytics, tracking or advertising integration and sends no data to developer-operated collection servers.
 
 Full privacy notice:
 
@@ -112,11 +110,11 @@ English equivalent, for an English listing or for AMO:
 
 > https://music.youtube.com/*
 >
-> Das Content-Script liest Titel, Interpret, Album, Cover-URL, Track-Link, Wiedergabestatus, Position, Dauer und Werbestatus. Die Berechtigung dient auch dazu, YouTube-Music-Tabs für Play/Pause- und Skip-Befehle aus dem Mini-Player zu finden.
+> Das Content-Script liest Titel, Interpret, Album, Cover-URL, Track-Link, Wiedergabestatus, Position, Dauer und Werbestatus. Die Erweiterung findet damit auch offene YouTube-Music-Tabs. Bei älteren Companion-Versionen leitet sie Wiedergabebefehle an den ausgewählten Tab weiter.
 >
 > http://127.0.0.1/* und http://localhost/*
 >
-> Die Erweiterung sendet diese Daten per WebSocket nur an den lokalen Companion (Standardport 17373), geschützt durch ein 256-Bit-Token. Der Companion übergibt Titel, Interpret, Album, Wiedergabestatus, Zeitangaben und Links über die lokale Discord-Desktop-App an Discord.
+> Die Erweiterung sendet diese Daten per WebSocket nur an den lokalen Companion (Standardport 17373), geschützt durch ein 256-Bit-Token. Der Companion übergibt Titel, Interpret, Album, Wiedergabestatus, Zeitangaben und Links über die lokale Discord-Desktop-App an Discord. Bei aktivierten Albumcovern erhält Discord auch die Cover-URL.
 >
 > Discord verarbeitet diese Daten außerhalb des Geräts und kann sie anderen Nutzern gemäß den Aktivitätseinstellungen anzeigen. YTMPresence sendet keine Daten an Entwickler-Server und enthält keine Analyse-, Tracking- oder Werbedienste.
 
@@ -124,11 +122,11 @@ English equivalent:
 
 > https://music.youtube.com/*
 >
-> The content script reads title, artist, album, cover URL, track link, playback state, position, duration and advertisement status. This permission also lets it find YouTube Music tabs for play/pause and skip commands from the mini player.
+> The content script reads title, artist, album, cover URL, track link, playback state, position, duration and advertisement status. The extension also uses this permission to find open YouTube Music tabs. It forwards playback commands from older companions to the selected tab.
 >
 > http://127.0.0.1/* and http://localhost/*
 >
-> The extension sends this data only to the local companion over WebSocket (default port 17373), protected by a 256-bit token. The companion passes title, artist, album, playback state, timing and links through the local Discord desktop app to Discord.
+> The extension sends this data only to the local companion over WebSocket (default port 17373), protected by a 256-bit token. The companion passes title, artist, album, playback state, timing and links to Discord through the local desktop app. Discord also receives the cover URL when album art is enabled.
 >
 > Discord processes this information outside the device and may show it to other users according to activity-sharing settings. YTMPresence sends no data to developer-operated servers and has no analytics, tracking or advertising integration.
 
@@ -142,7 +140,7 @@ The extension does not request `tabs`. The host permission for `https://music.yo
 2. Upload `artifacts\release\YTMPresence-extension.zip` to the store.
 3. Use the store name, short description and description recorded here.
 4. Provide the privacy notice as a URL in the store dashboard.
-5. Add screenshots of the popup, options page, mini player and Discord presence.
+5. Add screenshots of the popup, options page, tray menu and Discord presence.
 6. Check that the version in `YTMPresence/extension/manifest.json` matches the release version.
 7. Work through the full [store submission checklist](STORE_SUBMISSION_CHECKLIST.md).
 

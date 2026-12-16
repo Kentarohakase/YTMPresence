@@ -365,15 +365,13 @@ public class CompanionServerTests
     Assert.Equal(120, snapshot.LastPositionSeconds);
   }
 
-  // Der Mini-Player lädt LastAlbumArtUrl selbst. Eine Cover-URL aus der Seite
-  // darf die App nicht zum Abruf beliebiger HTTPS-Hosts bringen.
   [Theory]
   [InlineData("https://attacker.example/cover.png", null)]
   [InlineData("https://192.168.1.1/cover.png", null)]
   [InlineData("https://doc-0s-docs.googleusercontent.com/file", null)]
   [InlineData("https://lh3.googleusercontent.com/abc=w544-h544", "https://lh3.googleusercontent.com/abc=w544-h544")]
   [InlineData("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg", "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg")]
-  public async Task AuthenticatedState_KeepsOnlyYouTubeImageHostsForTheMiniPlayer(string albumArtUrl, string? expected)
+  public async Task AuthenticatedState_KeepsOnlyYouTubeImageHostsInStatus(string albumArtUrl, string? expected)
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
@@ -537,8 +535,8 @@ public class CompanionServerTests
   [Fact]
   public async Task SecondConnection_DoesNotReplaceThePlayingOne_AndCommandsReachOnlyTheSelection()
   {
-    // Mit Chrome und Edge gleichzeitig ueberschrieb der pausierte Browser die
-    // Presence des spielenden, und ein Klick im Mini-Player steuerte beide.
+    // Früher überschrieb ein pausierter Browser die Presence des spielenden
+    // und beide Browser erhielten denselben Befehl.
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     var port = GetFreePort();
     await using var server = new CompanionServer(ServerSettings(port));

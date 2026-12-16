@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using YTMPresence.Core;
 
 namespace YTMPresence.Core.Tests;
@@ -27,6 +28,60 @@ public class SettingsStoreTests : IDisposable
 
     Assert.True(File.Exists(_path));
     Assert.False(string.IsNullOrWhiteSpace(settings.SecurityToken));
+    using var document = JsonDocument.Parse(File.ReadAllText(_path));
+    Assert.False(document.RootElement.TryGetProperty("PlayerWindow", out _));
+  }
+
+  [Theory]
+  [InlineData(null)]
+  [InlineData("null")]
+  [InlineData("""{ "AlwaysOnTop": true, "Left": -800, "Top": 90, "Width": 550, "Height": 260 }""")]
+  [InlineData("""{ "Width": "invalid" }""")]
+  [InlineData("[1, 2]")]
+  public void LoadOrCreateDefault_RemovesOnlyObsoletePlayerWindow(string? windowJson)
+  {
+    var profile = JsonNode.Parse("""
+        {
+          "DiscordClientId": "123456",
+          "ListenHost": "localhost",
+          "ListenPort": 28000,
+          "WebSocketPath": "/music",
+          "MinDiscordUpdateSeconds": 20,
+          "IdleClearSeconds": 180,
+          "PausedClearSeconds": 45,
+          "OnlyShowWhenPlaying": true,
+          "ShowAlbumArtInDiscord": false,
+          "ShowTrackTitleInStatus": false,
+          "AdBehavior": 1,
+          "Assets": {
+            "LargeImageKey": "custom",
+            "LargeImageText": "Music",
+            "PlaySmallImageKey": "playing",
+            "PauseSmallImageKey": "paused"
+          },
+          "CheckForUpdatesOnStartup": false,
+          "UpdateApiUrl": "https://api.github.com/repos/Kentarohakase/YTMPresence/releases/latest",
+          "LastSuccessfulUpdateCheckUtc": "2026-11-16T08:30:00+00:00",
+          "AllowLoopbackUpdateSource": false,
+          "HasSeenOnboarding": true,
+          "SecurityToken": "existing-test-token"
+        }
+        """)!.AsObject();
+    if (windowJson is not null)
+      profile["PlayerWindow"] = JsonNode.Parse(windowJson);
+
+    File.WriteAllText(_path, profile.ToJsonString());
+    profile.Remove("PlayerWindow");
+
+    var upgraded = SettingsStore.LoadOrCreateDefault(_path);
+    Assert.Equal("existing-test-token", upgraded.SecurityToken);
+    Assert.True(JsonNode.DeepEquals(profile, JsonNode.Parse(File.ReadAllText(_path))));
+
+    var reloaded = SettingsStore.LoadOrCreateDefault(_path);
+    Assert.Equal("ws://localhost:28000/music", reloaded.GetWebSocketEndpoint());
+    Assert.True(reloaded.HasSeenOnboarding);
+    Assert.True(JsonNode.DeepEquals(profile, JsonSerializer.SerializeToNode(reloaded)));
+    Assert.Empty(Directory.GetFiles(_dir, "settings.corrupt-*.json"));
   }
 
   [Fact]

@@ -460,7 +460,7 @@ public class PresenceServiceTests
   [InlineData(2048)]
   public void YouTubeImageUrls_AreNotLimitedToDiscordsLength(int length)
   {
-    // Der Mini-Player braucht Discords 300-Zeichen-Grenze nicht.
+    // Das Längenlimit gilt erst beim Erstellen der Discord-Aktivität.
     const string prefix = "https://lh3.googleusercontent.com/";
     var url = prefix + new string('a', length - prefix.Length);
 

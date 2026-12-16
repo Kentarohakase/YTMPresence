@@ -47,7 +47,6 @@ public partial class App : System.Windows.Application
   private OnboardingWindow? _onboardingWindow;
   private UpdateDownloadWindow? _updateDownloadWindow;
   private Task _updateCleanupTask = Task.CompletedTask;
-  private PlayerWindow? _playerWindow;
   private DiagnosticsWindow? _diagnosticsWindow;
 
   private readonly string _settingsPath = SettingsStore.GetDefaultSettingsPath();
@@ -346,9 +345,6 @@ public partial class App : System.Windows.Application
     var onboardingItem = new ToolStripMenuItem(UiText.OpenOnboarding);
     onboardingItem.Click += (_, __) => ShowOnboardingWindow();
 
-    var playerItem = new ToolStripMenuItem(UiText.OpenPlayer);
-    playerItem.Click += (_, __) => ShowPlayerWindow();
-
     var diagnosticsItem = new ToolStripMenuItem(UiText.Diagnostics);
     diagnosticsItem.Click += (_, __) => ShowDiagnosticsWindow();
 
@@ -399,7 +395,6 @@ public partial class App : System.Windows.Application
     menu.Items.Add(_ignoreAdsItem);
     menu.Items.Add(new ToolStripSeparator());
     menu.Items.Add(_autostartItem);
-    menu.Items.Add(playerItem);
     menu.Items.Add(diagnosticsItem);
     menu.Items.Add(settingsItem);
     menu.Items.Add(onboardingItem);
@@ -665,24 +660,6 @@ public partial class App : System.Windows.Application
     };
     window.Show();
     window.Activate();
-  }
-
-  private void ShowPlayerWindow()
-  {
-    if (_playerWindow is not null)
-    {
-      _playerWindow.Activate();
-      return;
-    }
-
-    _playerWindow = new PlayerWindow(
-        () => _server?.GetStatusSnapshot(),
-        command => _server?.SendPlayerCommandAsync(command) ?? Task.FromResult(false),
-        _settings,
-        _settingsPath);
-    _playerWindow.Closed += (_, __) => _playerWindow = null;
-    _playerWindow.Show();
-    _playerWindow.Activate();
   }
 
   private void ShowDiagnosticsWindow()

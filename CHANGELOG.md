@@ -4,6 +4,17 @@ All notable changes to YTMPresence are documented in this file.
 
 Dates for published GitHub releases use Europe/Vienna time. The [GitHub release list](https://github.com/Kentarohakase/YTMPresence/releases), checked on 2026-11-07, contains no releases for 0.7.0, 0.8.11 or 1.0.0; their existing entries and dates are retained as project history.
 
+## [1.7.0] - Unreleased
+
+### Removed
+
+- The Windows app no longer includes the mini player. Control playback in your YouTube Music tab. The companion keeps updating Discord with all its windows closed.
+
+### Notes
+
+- On first start, the companion removes the saved mini-player window settings. You can keep your existing extension and token.
+- The browser extension is unchanged apart from its version number.
+
 ## [1.6.5] - 2026-11-16
 
 ### Changed

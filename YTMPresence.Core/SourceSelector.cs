@@ -3,10 +3,8 @@ namespace YTMPresence.Core;
 /// <summary>
 /// Wählt unter mehreren Extension-Verbindungen genau eine Quelle aus.
 ///
-/// Jede Verbindung ist ein Browserprofil; innerhalb eines Profils wählt die
-/// Extension schon einen Tab aus. Sind Chrome und Edge oder zwei Profile
-/// gleichzeitig verbunden, überschrieben sich ihre Zustände bisher gegenseitig,
-/// und ein Befehl aus dem Mini-Player erreichte alle.
+/// Die Extension wählt in jedem Browserprofil einen Tab aus. Hier wird
+/// entschieden, welches Profil die Wiedergabedaten für Discord liefert.
 ///
 /// Die Regel ist dieselbe wie in der Extension: Eine spielende Quelle behält
 /// die Auswahl. Pausiert sie, übernimmt eine andere, die gerade spielt. Spielt

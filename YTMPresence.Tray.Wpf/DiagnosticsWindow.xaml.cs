@@ -60,7 +60,7 @@ public partial class DiagnosticsWindow : Window
       ServerText.Text = UiText.DiagNoServerData;
       ExtensionText.Text = UiText.DiagUnknown;
       DiscordText.Text = UiText.DiagUnknown;
-      TrackText.Text = UiText.PlayerNoTrack;
+      TrackText.Text = UiText.DiagNoTrack;
       ProgressText.Text = "--";
       SecurityText.Text = UiText.DiagUnknown;
       _lastReport = BuildReport(null, version, endpoint, logPath);
@@ -83,7 +83,7 @@ public partial class DiagnosticsWindow : Window
     };
 
     TrackText.Text = string.IsNullOrWhiteSpace(status.LastTitle)
-        ? UiText.PlayerNoTrack
+        ? UiText.DiagNoTrack
         : $"{status.LastTitle} - {status.LastArtist ?? "YouTube Music"}";
 
     ProgressText.Text = FormatProgress(status.LastPositionSeconds, status.LastDurationSeconds, status.LastIsPlaying);
@@ -263,7 +263,6 @@ public partial class DiagnosticsWindow : Window
     _settings.ShowTrackTitleInStatus,
     _settings.AdBehavior,
     _settings.Assets,
-    _settings.PlayerWindow,
     _settings.CheckForUpdatesOnStartup,
     _settings.UpdateApiUrl,
     _settings.HasSeenOnboarding,

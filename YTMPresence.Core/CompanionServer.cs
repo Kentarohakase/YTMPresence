@@ -75,7 +75,7 @@ public sealed class CompanionServer : IAsyncDisposable
   private readonly ConcurrentDictionary<int, WebSocket> _authenticatedSockets = new();
   private int _socketIdCounter;
 
-  // Genau eine Verbindung bestimmt Presence, Mini-Player und Befehlsziel.
+  // Presence, Diagnose und Befehle verwenden dieselbe Quelle.
   private readonly SourceSelector _sources = new();
   private readonly object _sourceSync = new();
 
@@ -292,8 +292,7 @@ public sealed class CompanionServer : IAsyncDisposable
             Logger.Info($"Extension client {sourceLabel} authenticated. Active clients: {Volatile.Read(ref _connectedClients)}");
           }
 
-          // Eine andere Verbindung ist ausgewählt: Dieser Zustand ist vermerkt,
-          // ändert aber weder Presence noch Mini-Player.
+          // Zustände anderer Quellen bleiben für einen späteren Wechsel gespeichert.
           if (current is null)
             continue;
 
@@ -360,9 +359,7 @@ public sealed class CompanionServer : IAsyncDisposable
       _lastTitle = state.Title;
       _lastArtist = state.Artist;
       _lastAlbum = state.Album;
-      // Der Mini-Player lädt das Cover selbst. Die URL stammt aus der Seite;
-      // ohne diese Prüfung würde die App beliebige HTTPS-Adressen abrufen
-      // (lokales Netz, Tracking-Server). Es gelten dieselben Hosts wie für Discord.
+      // Für den Diagnosebericht gelten dieselben Bild-Hosts wie für Discord.
       _lastAlbumArtUrl = PresenceService.IsYouTubeImageUrl(state.AlbumArtUrl) ? state.AlbumArtUrl : null;
       _lastTrackUrl = GetBestTrackUrl(state, fallbackUrl: state.Url);
       _lastIsPlaying = state.IsPlaying;

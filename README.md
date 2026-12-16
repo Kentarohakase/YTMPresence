@@ -39,7 +39,7 @@ On first start, the app generates a security token and saves its settings to:
 
 ### 2. Follow the four setup steps
 
-Open **Getting started** from the companion tray menu. The guide shows the companion version and these steps:
+Choose **Open first steps** in the companion tray menu to open **Getting started**. The guide shows the companion version and these steps:
 
 1. **Install the extension.** For Chrome/Edge, use [YTM Discord Presence Bridge in the Chrome Web Store](https://chromewebstore.google.com/detail/ytm-discord-presence-brid/obdinnbalnbmpkcaopnhnkdgdkcgligi). Firefox uses the [instructions below](#firefox-desktop).
 2. **Copy the token** in the guide or through the tray menu.
@@ -83,15 +83,13 @@ For Firefox Desktop 140 and later, use the Firefox archive from the release:
 
 ### Multiple YouTube Music tabs
 
-Within one browser profile, the extension selects one tab for both the displayed track and mini-player commands. It stays selected while playing; paused background tabs cannot replace it. If it pauses, another playing tab takes over. If none is playing, Play resumes the selected paused tab.
+The extension selects one tab per browser profile. While that tab is playing, switching to a paused tab leaves the displayed track unchanged. If you pause the selected tab, another playing tab takes over. If all tabs are paused, the extension keeps the current selection.
 
 If the selected tab closes, reloads, navigates away or is discarded, another available tab takes over. After a background-worker restart, the extension retrieves the latest state from open tabs and prefers a playing tab. When no source remains, the popup clears its track and the companion clears Discord presence after the idle timeout (120 seconds by default).
 
 ### Several browsers or profiles
 
-The behavior below is implemented in `main` but is not included in the published 1.5.1 release.
-
-The same selection rule applies across browsers and profiles. A playing source stays selected; if it pauses, another playing source takes over. If it closes, an available source takes over immediately. Only the selected source receives mini-player commands. The diagnostics window identifies it, for example "Edge 155 #3".
+Since version 1.6.0, the companion has applied the same rule across browsers and profiles. If the selected source disconnects, another available source takes over. Open diagnostics to see which source supplies the track, for example "Edge 155 #3".
 
 ## Changelog
 
@@ -126,11 +124,15 @@ Updates use the following checks and safeguards:
 
 ## Tray menu
 
-- `Settings...`: opens the settings window for token, server, presence and Discord client ID. **Show album art in Discord** (on by default) uses the track's cover as the large presence image; without a cover, Discord shows the YTM Presence logo. **Show the song title in Discord's status line** (on by default) shows "Listening to <title>" in the member list instead of the Discord application's name.
-- `Open mini player`: shows the current track, cover, progress, play/pause, previous/next and a button to open the track
+Use your YouTube Music tab to control playback. When you close all companion windows, YTMPresence stays in the Windows notification area and keeps updating Discord. Choose `Exit` from the tray menu to stop it.
+
+This development build removes the mini player. On the first start after upgrading from 1.6.5, the companion discards the old window settings. You can keep your existing extension and token.
+
+- `Settings…`: opens the settings window for token, server, presence and Discord client ID. **Show album art in Discord** (on by default) uses the track's cover as the large presence image; without a cover, Discord shows the YTM Presence logo. **Show the song title in Discord's status line** (on by default) shows "Listening to <title>" in the member list instead of the Discord application's name.
+- `Open YouTube Music` opens [YouTube Music](https://music.youtube.com/) in your default browser.
 - `Open diagnostics`: shows server, extension, Discord, track and security status, and can produce a diagnostics report without the security token
-- `Only show presence while music plays`: clears the Discord presence immediately on pause
-- `Ignore advertisements`: sends no Discord update during advertisements
+- `Presence only while music plays`: clears the Discord presence immediately on pause
+- `Ignore ads`: sends no Discord update during advertisements
 - `Enable autostart`: starts YTMPresence at Windows login
 - `Copy token`: copies the current security token
 - `Generate new token`: creates a new token and restarts the companion

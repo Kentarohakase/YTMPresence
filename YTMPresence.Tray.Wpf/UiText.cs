@@ -246,12 +246,6 @@ public static class UiText
       es: "Configuración…"
   );
 
-  public static string OpenPlayer => T(
-      de: "Mini-Player öffnen",
-      en: "Open mini player",
-      es: "Abrir minirreproductor"
-  );
-
   public static string Diagnostics => T(
       de: "Diagnose öffnen",
       en: "Open diagnostics",
@@ -474,11 +468,6 @@ public static class UiText
   public static string SettingsNotANumber(string label) => T(de: $"{label} muss eine Zahl sein.", en: $"{label} must be a number.", es: $"{label} must be a number.");
   public static string SettingsOutOfRange(string label, int min, int max) => T(de: $"{label} muss zwischen {min} und {max} liegen.", en: $"{label} must be between {min} and {max}.", es: $"{label} must be between {min} and {max}.");
 
-  // PlayerWindow
-  public static string PlayerWindowTitle => T(de: "YTM Presence Player", en: "YTM Presence player", es: "YTM Presence player");
-  public static string PlayerTopMost => T(de: "Top", en: "Top", es: "Top");
-  public static string TooltipPrevious => T(de: "Zurück", en: "Previous", es: "Previous");
-
   public static string OpenYouTubeMusicFailed => T(
       de: "YouTube Music konnte nicht geöffnet werden.",
       en: "YouTube Music could not be opened.",
@@ -488,6 +477,7 @@ public static class UiText
 
   public static string DiagUnknown => T(de: "Unbekannt", en: "Unknown", es: "Unknown");
   public static string DiagNoServerData => T(de: "Keine Serverdaten", en: "No server data", es: "No server data");
+  public static string DiagNoTrack => T(de: "Kein Track", en: "No track", es: "Sin pista");
   public static string DiagServerRunning => T(de: "Läuft", en: "Running", es: "Running");
   public static string DiagServerStopped => T(de: "Gestoppt", en: "Stopped", es: "Stopped");
   public static string DiagNever => T(de: "nie", en: "never", es: "never");
@@ -581,22 +571,6 @@ public static class UiText
       de: $"Bericht fehlgeschlagen: {message}",
       en: $"Report failed: {message}",
       es: $"Report failed: {message}");
-
-  // --- Mini-Player -------------------------------------------------------
-
-  public static string PlayerStatePlaying => T(de: "Läuft", en: "Playing", es: "Playing");
-  public static string PlayerStatePaused => T(de: "Pausiert", en: "Paused", es: "Paused");
-  public static string PlayerNoTrack => T(de: "Kein Track", en: "No track", es: "No track");
-  public static string PlayerWaitingForYtm => T(
-      de: "Warte auf YouTube Music",
-      en: "Waiting for YouTube Music",
-      es: "Waiting for YouTube Music");
-  public static string TooltipNext => T(de: "Weiter", en: "Next", es: "Next");
-  public static string ButtonOpen => T(de: "Öffnen", en: "Open", es: "Open");
-  public static string TooltipOpenTrack => T(de: "Track öffnen", en: "Open track", es: "Open track");
-  public static string PlayerNoExtension => T(de: "Keine Extension verbunden", en: "No extension connected", es: "No extension connected");
-  public static string PlayerCommandSent(string label) => T(de: $"{label} gesendet", en: $"{label} sent", es: $"{label} sent");
-  public static string PlayerCommandFailed(string label) => T(de: $"{label} fehlgeschlagen", en: $"{label} failed", es: $"{label} failed");
 
   // UpdateDownloadWindow
   public static string UpdateWindowTitle => T(de: "YTM Presence Update", en: "YTM Presence update", es: "YTM Presence update");

@@ -45,6 +45,18 @@ Complete this checklist for each release tag before sharing the release widely.
 - A portable YTMPresence copy running in parallel from another folder in a different user session is left untouched by the installation.
 - After installation the app reports the new version.
 
+## Upgrade from 1.6.5
+
+On 2026-12-16, the maintainer reported that the mini player was gone. With all companion windows closed, the tray icon stayed visible and the extension stayed connected. Discord reflected track changes, pauses, resumes and seeks. Rich Presence returned automatically after a Discord restart during playback. When the maintainer restarted Discord while paused and then resumed playback, Discord showed the correct track again. Neither test required reloading YouTube Music. The browser and component versions were not recorded. The upgrade from 1.6.5 still needs a live check.
+
+- In a test profile, finish setup in 1.6.5, move the mini player, enable **Top** and close it. Set a custom port in both the companion and extension. Play a track and confirm it appears in Discord.
+- Update only the companion. Check that the existing extension reconnects on the same port without entering the token again. The setup guide should stay closed. Check autostart, Discord preferences and the update setting.
+- Check that **Open YouTube Music** opens the site in the default browser. Open settings and diagnostics from the tray. There should be no mini-player entry.
+- Close every companion window. Change tracks, pause, resume and seek in YouTube Music. Restart Discord during playback, then repeat while paused. Check the visible activity against the configured pause policy and the track in diagnostics. The tray icon should remain available throughout.
+- Choose **Exit** in the tray menu. Verify that the process exits, the tray icon disappears and the companion releases its port.
+- Close the YouTube Music tabs and restart the companion. Verify that setup stays closed. Before the first track arrives, diagnostics should show **No track** (**Kein Track** in German). Check that `PlayerWindow` is absent from both `settings.json` and the diagnostic archive's `settings.redacted.json`. Confirm that the token is redacted throughout the archive. Keep the original settings file private.
+- Repeat with the 1.5.0 extension. Check that long cover URLs truncated by that version fall back to the configured image. Separately, pair the current extension with the 1.6.5 companion. Use the mini player in 1.6.5 to pause, resume and skip. Verify that only the selected tab responds, including after a worker restart. With all tabs closed, the commands should have no effect.
+
 ## Local updater hotfix test
 
 - Build a release candidate with `.\scripts\package-release.ps1`.
@@ -85,7 +97,7 @@ See [2026-10-12 setup QA](SETUP_QA_2026-10-12.md) for the tested implementation 
 - Enter a wrong token and choose **Save and check**. Expect **Saved – token rejected**, a non-green badge and instructions to copy the current token. Then use the real token without pasting it into the QA report.
 - With no received track, confirm the companion connection and the instruction to open/reload YouTube Music. Do not accept this as evidence of visible Discord presence.
 - Edit the options without saving. The unsaved notice must explain that status describes the saved connection. Popup **Test connection** must still check saved settings.
-- After saving the correct token, reload an existing YouTube Music tab and start a track. Confirm that popup, mini player and visible Discord presence agree.
+- After saving the correct token, reload an existing YouTube Music tab and start a track. Compare the track in the popup and diagnostics with the visible Discord presence.
 - Stop the companion: popup/options must leave the connected state and provide a next action. Restart it without reloading YouTube Music; the selected playing track must return automatically. Repeat with a paused track and verify the existing pause/idle-clear policy still applies.
 - Check the extension version and installation type in the popup and options, and the companion version in the setup guide. An older companion without the optional version field must remain connected and show **Not reported**. A packaged install must be called **Package installation**, without inferring a store origin.
 - Repeat the workflow in German and English. Navigate options using Tab/Shift+Tab and Enter, expand Advanced settings with the keyboard, and check visible focus. In the setup guide, check scrolling at reduced window height, button focus, Later and manual Done. Use a suitable test profile or environment; do not change the user's system language for this check.
@@ -99,14 +111,14 @@ In the [2026-10-12 Edge / Discord QA](LIVE_QA_2026-10-12.md), the corrected loca
 
 For unpacked-extension testing, confirm the loaded directory is the repository's `YTMPresence/extension`, reload the extension after source changes, and reload the test tabs so their page/content scripts also update. Keep only one YTMPresence extension active in the test profile. The manifest version alone cannot distinguish an unreleased checkout from the published extension.
 
-- Open two YouTube Music tabs with distinct tracks. Play in A and keep B paused. The extension popup, mini player and Discord continue to show A when B reports state or gains focus.
-- Use play/pause, next and previous in the mini player. Only A reacts.
-- Pause A while B remains paused. Play resumes A. Start B while A is paused; the displayed track and commands switch to B.
+- Open two YouTube Music tabs with distinct tracks. Play in A and keep B paused. The extension popup, diagnostics and Discord continue to show A when B reports state or gains focus.
+- Use the controls in A to pause, resume and skip tracks. Check the configured pause behavior in Discord. B stays paused.
+- Pause A and start B. The popup, diagnostics and Discord switch to B.
 - Where the browser permits simultaneous playback, keep both tabs playing. The selection stays stable; pausing the selected tab selects the other playing tab.
-- Let the selected tab advance through its autoplay queue, and compare its elapsed/total time with the mini player and Discord. YouTube Music can keep a cumulative media-element timeline; the reported progress must restart relative to the new track. Seek within that track and confirm the displayed progress follows.
-- Close, reload, navigate away from and discard the selected tab in separate checks. A valid fallback is selected; commands are not sent to a removed document. A normal in-page YouTube Music track change still updates the selected source.
-- Restart the extension background worker with both tabs paused. After state recovery, Play targets exactly one tab and the popup identifies that tab's track.
-- Close all YouTube Music tabs. The popup clears the track, commands affect no tab, and Discord clears after the configured idle timeout. Changing the token must not replay the closed track.
+- Let autoplay advance to a new track. YouTube Music can keep a cumulative timeline across tracks. Compare the elapsed time and duration in diagnostics and Discord with the current track in YouTube Music. Progress should restart for each track and follow a seek within that track.
+- Close, reload, navigate away from and discard the selected tab in separate checks. Confirm another available tab takes over. A normal in-page YouTube Music track change still updates the selected source.
+- Restart the extension background worker with both tabs paused. Resume one tab and check that the popup identifies its track.
+- Close all YouTube Music tabs. The popup clears the track and Discord clears after the configured idle timeout. Changing the token must not replay the closed track.
 - These checks cover one browser profile. Since 1.6.0 the companion also selects one source across browsers and profiles; the [2026-11-12 live QA](LIVE_QA_2026-11-12.md) records the Chrome and Edge check.
 
 ## Discord album art

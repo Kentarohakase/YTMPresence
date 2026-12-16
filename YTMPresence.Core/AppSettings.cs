@@ -15,15 +15,6 @@ public sealed class DiscordAssetKeys
   public string PauseSmallImageKey { get; set; } = "pause";
 }
 
-public sealed class PlayerWindowSettings
-{
-  public bool AlwaysOnTop { get; set; }
-  public double? Left { get; set; }
-  public double? Top { get; set; }
-  public double Width { get; set; } = 520;
-  public double Height { get; set; } = 250;
-}
-
 public sealed class AppSettings
 {
   public string DiscordClientId { get; set; } = "1476649347008565259";
@@ -52,7 +43,6 @@ public sealed class AppSettings
 
   public AdBehavior AdBehavior { get; set; } = AdBehavior.ShowAdvertisement;
   public DiscordAssetKeys Assets { get; set; } = new();
-  public PlayerWindowSettings PlayerWindow { get; set; } = new();
 
   public bool CheckForUpdatesOnStartup { get; set; } = true;
   public string UpdateApiUrl { get; set; } = "https://api.github.com/repos/Kentarohakase/YTMPresence/releases/latest";
