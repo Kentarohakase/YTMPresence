@@ -2,7 +2,7 @@
 
 Last updated on 2026-12-16
 
-The YTMPresence browser extension sends the current YouTube Music playback state to a local companion app. The companion displays it as Discord Rich Presence.
+The YTMPresence browser extension sends the current YouTube Music playback state to a local companion app. By default, the companion shares it with Discord as Rich Presence.
 
 ## What data is processed
 
@@ -30,13 +30,21 @@ The extension also stores these settings locally in the browser:
 
 The extension reports YouTube Music playback to the local companion. The companion uses it for Discord Rich Presence and shows the current track in the tray menu and diagnostics.
 
+In the 1.7.0 development build, **Show in Discord** controls whether the companion sends track updates to Discord. Turning it off leaves playback and the local connection running. The companion asks Discord to clear the activity and retries if it gets no confirmation. An earlier activity may remain visible in the meantime. If saving the setting fails, the companion keeps sharing off for the session and warns you that it may resume after a restart.
+
+## Clipboard and diagnostic reports
+
+In the 1.7.0 Windows app you can copy a song link, the security token or a diagnostic summary to the clipboard. A song link contains only the YouTube Music watch URL and video ID. The token stays masked in settings and setup, but copying it puts the actual value on the clipboard. Generating a new token from the tray also copies it. Keep it private.
+
+The copied summary and the diagnostics ZIP use the same fields, including versions, browser type, connection states, error categories and elapsed times. Neither includes the token, user or computer name, file paths, track details, URLs, raw messages or logs. You choose whether to share a report. Review older reports and screenshots before sharing them, since they can contain personal details and listening activity.
+
 ## Data sharing
 
 The extension sends playback data over a token-protected WebSocket only to the local companion at `localhost` or `127.0.0.1`. Custom companion URLs are restricted to those hosts. This local connection is the first part of the data flow:
 
 Browser extension → local WebSocket → companion app → local Discord IPC → Discord desktop app → Discord service and Rich Presence.
 
-The companion sends a Rich Presence activity through Discord's local IPC connection. Depending on settings and available metadata, it includes:
+When sharing is on, the companion sends a Rich Presence activity through Discord's local IPC connection. Depending on settings and available metadata, it includes:
 
 - track title, artist and album;
 - playing or paused state, playback position and duration, and timestamps used to display elapsed or remaining time;
@@ -57,6 +65,8 @@ YTMPresence has no analytics, tracking or advertising integration and sends no d
 ## Storage
 
 The security token and the companion URL are stored locally in the browser profile through `chrome.storage.local`. The extension keeps the latest playback state for each reporting YouTube Music tab in memory to select one source. Content scripts also retain their latest state in memory so selection can recover after a background-worker restart. The extension does not permanently archive playback data.
+
+The Windows companion saves its token and preferences in `%APPDATA%\YTMPresence\settings.json`. Keep that file private.
 
 Firefox versions with a built-in consent display list `browsingActivity` and `websiteContent` during installation because track metadata and the current YouTube Music URL are sent from the browser to the local companion. This transfer stays on the device (`localhost`/`127.0.0.1`); the extension does not send it to a remote or analytics service.
 

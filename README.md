@@ -39,10 +39,10 @@ On first start, the app generates a security token and saves its settings to:
 
 ### 2. Follow the four setup steps
 
-Choose **Open first steps** in the companion tray menu to open **Getting started**. The guide shows the companion version and these steps:
+Choose **Open first steps** in the companion tray menu to open **Getting started**. In the 1.7.0 development build, look under **Setup**. The guide shows the companion version and these steps:
 
 1. **Install the extension.** For Chrome/Edge, use [YTM Discord Presence Bridge in the Chrome Web Store](https://chromewebstore.google.com/detail/ytm-discord-presence-brid/obdinnbalnbmpkcaopnhnkdgdkcgligi). Firefox uses the [instructions below](#firefox-desktop).
-2. **Copy the token** in the guide or through the tray menu.
+2. **Copy the token** in the guide or through the tray menu. The guide keeps it masked in 1.7.0. Keep the token and your settings file private.
 3. **Save and check in the extension options.** Paste the token, then choose **Save and check**. The extension saves the settings and waits for the companion to accept the token on the active connection. The default URL is `ws://127.0.0.1:17373/ws`, with `localhost` as a fallback when no custom URL is saved. If you changed the companion's address, enter its displayed URL in the extension's **Advanced settings**.
 4. **Open YouTube Music.** After switching extensions, reload existing [YouTube Music tabs](https://music.youtube.com/), then start a track and check the visible presence in Discord.
 
@@ -89,7 +89,7 @@ If the selected tab closes, reloads, navigates away or is discarded, another ava
 
 ### Several browsers or profiles
 
-Since version 1.6.0, the companion has applied the same rule across browsers and profiles. If the selected source disconnects, another available source takes over. Open diagnostics to see which source supplies the track, for example "Edge 155 #3".
+Since version 1.6.0, the companion has applied the same rule across browsers and profiles. If the selected source disconnects, another available source takes over. Open diagnostics to see which source supplies the track, for example "Edge 155 #3". In 1.7.0, the companion ignores playback reports older than 15 seconds when looking for another playing source. A connection check doesn't refresh the track. Closing the last tab can leave the browser connection open. In that case the tray stops offering the link when the last playback report expires (up to 15 seconds for playback, or the shorter of the pause and idle timeouts for a paused track).
 
 ## Changelog
 
@@ -124,29 +124,39 @@ Updates use the following checks and safeguards:
 
 ## Tray menu
 
-Use your YouTube Music tab to control playback. When you close all companion windows, YTMPresence stays in the Windows notification area and keeps updating Discord. Choose `Exit` from the tray menu to stop it.
+In the **1.7.0 development build**, control playback in your YouTube Music tab. The companion removes the old mini-player settings on first start. You can keep your extension and token. Closing all windows leaves the companion running in the Windows notification area. Choose **Exit** to stop it.
 
-This development build removes the mini player. On the first start after upgrading from 1.6.5, the companion discards the old window settings. You can keep your existing extension and token.
+Right-click the icon to see the selected browser, current track and Discord status. **Connected · Waiting for music** means the extension has authenticated but has no current track. Discord's last reply tells you whether it accepted an update or a request to clear the activity. To verify what other people see, check your profile from a second account.
 
-- `Settings…`: opens the settings window for token, server, presence and Discord client ID. **Show album art in Discord** (on by default) uses the track's cover as the large presence image; without a cover, Discord shows the YTM Presence logo. **Show the song title in Discord's status line** (on by default) shows "Listening to <title>" in the member list instead of the Discord application's name.
-- `Open YouTube Music` opens [YouTube Music](https://music.youtube.com/) in your default browser.
-- `Open diagnostics`: shows server, extension, Discord, track and security status, and can produce a diagnostics report without the security token
-- `Presence only while music plays`: clears the Discord presence immediately on pause
-- `Ignore ads`: sends no Discord update during advertisements
-- `Enable autostart`: starts YTMPresence at Windows login
-- `Copy token`: copies the current security token
-- `Generate new token`: creates a new token and restarts the companion
-- `Open log`: opens the current log file
+### Listen without sharing
+
+Turn off **Show in Discord**. Music continues and the extension still reports playback locally. The companion stops sending tracks and asks Discord to clear the current activity. If the request is still pending, the previous activity may remain visible until Discord responds. The companion retries automatically.
+
+Sharing is on by default. The companion remembers your choice across restarts. If it can't save your choice to turn sharing off, it stops sending tracks for this session and warns you that sharing could resume after a restart. When you turn sharing back on, the companion uses current playback data and your pause and ad preferences.
+
+### Copy a song link
+
+**Copy song link** puts `https://music.youtube.com/watch?v=VIDEO_ID` on your clipboard without playlist, time or tracking parameters. You decide where to paste it. The action requires a current track with a matching YouTube Music watch link. It's unavailable for ads, the home page, search results and conflicting IDs. In title mode the extension supplies a search link, so copying is unavailable there too.
+
+### Other controls
+
+- **Open YouTube Music** opens [YouTube Music](https://music.youtube.com/) in your default browser.
+- **Display** lets you clear the activity on pause with **Only while playing**. For ads, choose **Show as ad**, **Ignore** (skip the update) or **Clear presence**.
+- **Settings** lets you change the server, token, Discord client ID and display options. By default, the activity uses the album cover when available and the YTM Presence logo otherwise. The member list shows "Listening to" followed by the song title.
+- **Open diagnostics** shows the local connection, track, Discord and security details. You can [copy or export a summary](#reporting-a-bug).
+- **Setup** groups the first steps, autostart at Windows login and **Copy token**.
+- **Maintenance** shows server and security status and lets you open the log or its folder. **Generate new token** replaces the token, restarts the local server and copies the new token to the clipboard. If you generate one in Settings, save it before copying it. Update the token in every extension you use.
 
 ## Building a release
 
 ### Development checks
 
-Run the .NET build and both test suites from the repository root:
+Run the Release build and tests from the repository root on Windows.
 
 ```powershell
 dotnet build YTMPresence.slnx -c Release
 dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --no-build
+dotnet run --project tests/windows/YTMPresence.Windows.Tests.csproj -c Release
 node --test
 ```
 
@@ -213,8 +223,8 @@ If Windows reports that a .NET framework is missing, update to 1.5.0 or later, o
 - Make sure the Discord desktop app is running.
 - Check that the companion icon is visible in the tray.
 - Reload the YouTube Music tab once.
-- Check `Open diagnostics` in the tray.
-- Check `Open log` in the tray.
+- In 1.7.0, check that **Show in Discord** is on. Then review the pause and ad settings under **Display**.
+- Open diagnostics from the tray. Check for an active source and the last reply from Discord. You can also open the local log under **Maintenance** in 1.7.0.
 
 ### The extension is not connected
 
@@ -227,7 +237,7 @@ If Windows reports that a .NET framework is missing, update to 1.5.0 or later, o
 
 If the tray menu or diagnostics window reports invalid tokens:
 
-1. `Copy token`
+1. Choose **Copy token** from the tray (under **Setup** in 1.7.0).
 2. Open the extension options
 3. Replace the token
 4. Choose **Save and check**
@@ -244,3 +254,5 @@ If `settings.json` is invalid, YTMPresence keeps a copy in the same folder as `s
 ### Reporting a bug
 
 If the problem persists, [open a bug report](https://github.com/Kentarohakase/YTMPresence/issues/new?template=bug_report.yml) with the companion and extension versions, your browser and steps to reproduce it. Never include the security token.
+
+In the 1.7.0 companion, copying diagnostics and creating a ZIP use the same summary. The ZIP contains only `diagnostics.txt`. Review it before sharing. Older reports, raw logs and screenshots of the local diagnostics window can reveal listening activity, computer names or personal file paths.

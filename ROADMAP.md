@@ -1,6 +1,6 @@
 # YTMPresence Roadmap
 
-Planning reviewed **2026-11-15**; release status checked **2026-11-15**. Planning baseline: **1.6.0** (`main` at `814028c`), published on GitHub on 2026-11-15. The previous review on 2026-11-02 started from 1.4.0.
+The 1.7.0 plan was updated on **2026-12-16**. The planning and release status review on 2026-11-15 used **1.6.0** (`main` at `814028c`), published on GitHub on 2026-11-15. The review on 2026-11-02 started from 1.4.0.
 
 This roadmap replaces the draft of 2026-10-12. Release numbers indicate the proposed order of work; they do not promise delivery dates.
 
@@ -90,19 +90,24 @@ Goal: store users get the 1.6.0 extension, and the store pages describe the curr
 
 ## 1.7.0: support and compatibility
 
-Goal: when something goes wrong, users see which versions are involved and what to do next, and a bug report carries enough detail to act on without the token.
+The Windows changes are unreleased. The extension features below shipped earlier in 1.6.1.
 
 - [x] Show a notice in the popup and options when the connected companion is older than the version the extension was tested with, or reports no version, with a link to the GitHub releases. Published in 1.6.1.
 - [x] Add **Copy diagnostics** to the extension popup: versions, installation type, browser, connection and track state, without the token or track titles. When the clipboard is unavailable, show the text for manual copying. Published in 1.6.1.
 - [x] Open the setup guide on first install when no token is stored; updates leave existing installations alone. Published in 1.6.1.
-- [ ] Test and document compatibility across versions (an older store extension with a newer companion and the reverse), since the store and GitHub update separately. Include album art with an extension older than 1.6.0, which still shortens long cover URLs.
 - [x] Add a bug-report issue template asking for both versions, the browser, reproduction steps and an optional redacted diagnostics export.
 - [x] Remove the Windows mini player and its saved window settings (unreleased). Playback controls stay in YouTube Music. Only the version number changed in the extension. The WebSocket protocol is unchanged. On 2026-12-16, the maintainer [confirmed](docs/RELEASE_QA.md#upgrade-from-165) that Discord followed track changes and seeks with all companion windows closed. After a Discord restart, Rich Presence returned during playback or when the maintainer resumed a paused track.
-- [ ] [Test the upgrade from 1.6.5](docs/RELEASE_QA.md#upgrade-from-165) with the installed extension. Verify that it reconnects without a new token and Discord updates with all companion windows closed.
-- [ ] Review keyboard navigation, focus order and high-DPI scaling in settings and diagnostics. Onboarding already passed its keyboard check.
-- [ ] Keep a short live QA matrix per release (Chrome, Edge, Firefox × track change, pause/clear, ads, source switch, restarts, album art), recorded with versions under `docs/`.
+- [x] Put **Show in Discord**, **Copy song link** and **Open YouTube Music** at the top of the tray actions. Keep the local connection when sharing is off and retry unconfirmed clears.
+- [x] Distinguish an authenticated extension, current playback and Discord's last reply. Check the original report time when changing sources.
+- [x] Save tray and window changes independently. Include all three ad choices in the tray and keep the token masked in settings and setup.
+- [x] Limit copied and exported Windows reports to the same diagnostic fields. Keep details such as track titles and paths out of bug reports.
+- [x] Adapt settings, diagnostics, setup, the update window and tray menu for smaller work areas and higher display scales.
 
-**Done when:** the extension points out an outdated companion, the extension and companion diagnostics together are enough to triage a report, and the 1.7.0 live QA matrix is recorded with versions.
+### Live checks before release
+
+- [ ] [Upgrade from 1.6.5](docs/RELEASE_QA.md#upgrade-from-165) with the installed extension. Verify the token, autostart and preferences. Check an older store extension with the new companion and the reverse, including cover fallback for extensions before 1.6.0.
+- [ ] Run the [1.7.0 live checks](docs/RELEASE_QA.md#170-live-checks) on the candidate build. Record versions and results under `docs/` for Chrome, Edge and Firefox, including source changes, ad and pause handling, Discord recovery and album art.
+- [ ] Check the tray and all four windows in German and English using the keyboard and mouse at each display scale. Repeat the [earlier onboarding keyboard check](docs/SETUP_QA_2026-10-12.md) with the new layout. Record physical monitor changes separately from simulated layouts.
 
 ## Later, only with demand
 
@@ -111,7 +116,7 @@ Goal: when something goes wrong, users see which versions are involved and what 
 | Signed Firefox add-on on addons.mozilla.org | Firefox users ask for it; it adds a second store release path to maintain. |
 | Code-signed setup and publisher check in the updater | A signing certificate and its renewal are affordable. Keep the existing checksum verification. |
 | Pairing without copying the token | Feedback after 1.5.0 still shows the token step as the main obstacle. Evaluate a short-lived local pairing code that keeps authentication. |
-| Presence presets, a quick privacy toggle, hotkeys | Concrete user requests show which one is worth building. |
+| Presence presets or hotkeys | Concrete user requests show which one is worth building. |
 | Sharper images for music videos | Users find the 320×180 thumbnail too soft. Larger 16:9 thumbnails exist only for some videos, so this needs an availability check, preferably in the browser, which already loads YouTube images, rather than a new companion request. |
 | Microsoft Edge Add-ons listing | Edge users ask for it. Edge already installs the extension from the Chrome Web Store, and a second listing adds an upload and review per release. |
 | ARM64 or other operating systems | Users request support and a test machine is available; other operating systems require changes beyond repackaging the WPF app. |

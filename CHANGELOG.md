@@ -6,9 +6,27 @@ Dates for published GitHub releases use Europe/Vienna time. The [GitHub release 
 
 ## [1.7.0] - Unreleased
 
+### Added
+
+- Turn off **Show in Discord** from the tray to keep listening without sending new tracks to Discord. The companion remembers your choice and tells you if Discord hasn't confirmed that it cleared the activity.
+- **Copy song link** puts a direct YouTube Music link on the clipboard, without playlist, timing or tracking parameters. It's available only when the companion can identify the current track.
+
+### Changed
+
+- The tray shows the selected source, track and last Discord result. The **Display** submenu groups the pause setting with all three ad options.
+- Settings, diagnostics, setup and the update window use wrapping and scrolling to keep controls within reach at higher Windows display scales.
+- Settings and setup keep the token masked. Copy it when you need to connect an extension.
+- The Windows diagnostics ZIP and clipboard report now contain the same summary. They leave out track details, URLs, Windows account and computer names, file paths and logs. Review reports from earlier versions before sharing them.
+
+### Fixed
+
+- A successful connection test now registers the extension even before music starts. The tray distinguishes that connection from a track update and from Discord's reply.
+- Switching browsers no longer revives an expired track. The companion checks the original playback report before switching sources or restoring an activity after Discord restarts.
+- Changing the pause setting keeps your ad preference. Saving an open settings window preserves a token or other options changed through the tray.
+
 ### Removed
 
-- The Windows app no longer includes the mini player. Control playback in your YouTube Music tab. The companion keeps updating Discord with all its windows closed.
+- The Windows app no longer includes the mini player. Control playback in your YouTube Music tab. With **Show in Discord** on, the companion keeps updating Discord with all its windows closed.
 
 ### Notes
 

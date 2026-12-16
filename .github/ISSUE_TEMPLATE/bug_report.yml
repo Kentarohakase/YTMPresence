@@ -7,7 +7,7 @@ body:
       value: |
         Please check the [troubleshooting section](https://github.com/Kentarohakase/YTMPresence#troubleshooting) of the README first.
 
-        **Never paste your security token.** Neither the form nor the diagnostics report needs it.
+        **Never post your security token.** Check screenshots and error messages for personal details before sharing them.
 
   - type: input
     id: companion-version
@@ -66,7 +66,7 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: Include the exact wording of any error message.
+      description: Include the error message with any personal details removed.
     validations:
       required: true
 
@@ -93,8 +93,8 @@ body:
     attributes:
       label: Diagnostics (optional)
       description: |
-        Paste relevant lines from the log, or attach the report from the diagnostics window ("Create report", in German "Bericht erstellen").
-        The report never contains the security token, but it does contain your computer name, file paths with your Windows user name and the titles of recently played tracks. Look through it before attaching it.
+        In the Windows app, open Diagnostics. From version 1.7.0, you can paste the text from "Copy" or attach the ZIP from "Create report". Both contain the same summary of versions, connection status, error categories and timing.
+        Older reports may include computer names, user paths, music history and logs. Leave those reports, raw logs and settings files out of this issue.
 
   - type: checkboxes
     id: confirmations

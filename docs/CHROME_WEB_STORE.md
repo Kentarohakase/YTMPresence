@@ -33,7 +33,7 @@ https://github.com/Kentarohakase/YTMPresence/releases
 
 The extension reads the current track's title, artist, album, cover URL, playback state, timing, links and advertisement status on YouTube Music. It sends these over a local, token-protected WebSocket to the companion app.
 
-The companion sends track details, playback status, timing and links to the Discord desktop app for Rich Presence. If album art is enabled in the companion settings, Discord also receives the cover URL and loads the image. Discord processes this information outside your device and may show it to others depending on your activity-sharing settings. YTMPresence sends no data to developer-operated collection servers.
+By default, the companion sends track details, playback status, timing and links to the Discord desktop app for Rich Presence. If album art is enabled in the companion settings, Discord also receives the cover URL and loads the image. Discord processes this information outside your device and may show it to others depending on your activity-sharing settings. YTMPresence sends no data to developer-operated collection servers.
 
 Features:
 
@@ -53,7 +53,7 @@ https://github.com/Kentarohakase/YTMPresence/releases
 
 Die Erweiterung liest auf YouTube Music Titel, Interpret, Album, Cover-URL, Wiedergabestatus, Zeitangaben, Links und Werbestatus des aktuellen Tracks. Sie sendet diese Daten über einen lokalen, tokengeschützten WebSocket an die Companion-App.
 
-Für Rich Presence übermittelt die Companion-App Titeldaten, Wiedergabestatus, Zeitangaben und Links an die Discord-Desktop-App. Wenn du Albumcover in den Companion-Einstellungen aktiviert hast, erhält Discord auch die Cover-URL und lädt das Bild. Discord verarbeitet diese Daten außerhalb deines Geräts und kann sie je nach deinen Aktivitätseinstellungen anderen Nutzern anzeigen. YTMPresence sendet keine Daten an Server des Entwicklers.
+Für Rich Presence übermittelt die Companion-App standardmäßig Titeldaten, Wiedergabestatus, Zeitangaben und Links an die Discord-Desktop-App. Wenn du Albumcover in den Companion-Einstellungen aktiviert hast, erhält Discord auch die Cover-URL und lädt das Bild. Discord verarbeitet diese Daten außerhalb deines Geräts und kann sie je nach deinen Aktivitätseinstellungen anderen Nutzern anzeigen. YTMPresence sendet keine Daten an Server des Entwicklers.
 
 Funktionen:
 
@@ -65,7 +65,7 @@ Funktionen:
 
 ## Privacy statement for the store
 
-The extension sends YouTube Music metadata and playback state only to the local YTMPresence companion on `localhost` or `127.0.0.1`. The companion passes title, artist, album, cover URL, playback state, timing and links to the Discord desktop app. Discord receives this information outside the device and may show it to other users according to your activity-sharing settings. The companion token is not part of the Rich Presence activity.
+The extension sends YouTube Music metadata and playback state only to the local YTMPresence companion on `localhost` or `127.0.0.1`. When sharing is enabled (the default), the companion passes title, artist, album, cover URL, playback state, timing and links to the Discord desktop app. Discord receives this information outside the device and may show it to other users according to your activity-sharing settings. The companion token is not part of the Rich Presence activity.
 
 Discord loads the cover from its URL when album art is enabled. Older companion versions with a mini player may also fetch the image directly. The companion contacts GitHub for update checks and downloads. YTMPresence has no analytics, tracking or advertising integration and sends no data to developer-operated collection servers.
 
@@ -114,7 +114,7 @@ English equivalent, for an English listing or for AMO:
 >
 > http://127.0.0.1/* und http://localhost/*
 >
-> Die Erweiterung sendet diese Daten per WebSocket nur an den lokalen Companion (Standardport 17373), geschützt durch ein 256-Bit-Token. Der Companion übergibt Titel, Interpret, Album, Wiedergabestatus, Zeitangaben und Links über die lokale Discord-Desktop-App an Discord. Bei aktivierten Albumcovern erhält Discord auch die Cover-URL.
+> Die Erweiterung sendet diese Daten per WebSocket nur an den lokalen Companion (Standardport 17373), geschützt durch ein 256-Bit-Token. Der Companion übergibt standardmäßig Titel, Interpret, Album, Wiedergabestatus, Zeitangaben und Links über die lokale Discord-Desktop-App an Discord. Bei aktivierten Albumcovern erhält Discord auch die Cover-URL.
 >
 > Discord verarbeitet diese Daten außerhalb des Geräts und kann sie anderen Nutzern gemäß den Aktivitätseinstellungen anzeigen. YTMPresence sendet keine Daten an Entwickler-Server und enthält keine Analyse-, Tracking- oder Werbedienste.
 
@@ -126,7 +126,7 @@ English equivalent:
 >
 > http://127.0.0.1/* and http://localhost/*
 >
-> The extension sends this data only to the local companion over WebSocket (default port 17373), protected by a 256-bit token. The companion passes title, artist, album, playback state, timing and links to Discord through the local desktop app. Discord also receives the cover URL when album art is enabled.
+> The extension sends this data only to the local companion over WebSocket (default port 17373), protected by a 256-bit token. By default, the companion passes title, artist, album, playback state, timing and links to Discord through the local desktop app. Discord also receives the cover URL when album art is enabled.
 >
 > Discord processes this information outside the device and may show it to other users according to activity-sharing settings. YTMPresence sends no data to developer-operated servers and has no analytics, tracking or advertising integration.
 
