@@ -4,17 +4,20 @@ public sealed class PresenceService
 {
   private readonly IDiscordPresenceClient _discord;
   private readonly AppSettings _settings;
+  private readonly TimeProvider _clock;
   private readonly SemaphoreSlim _operationGate = new(1, 1);
   private readonly object _statusSync = new();
 
   private string? _lastPresenceKey;
   private DateTimeOffset _lastUpdateUtc = DateTimeOffset.MinValue;
-  private DateTimeOffset _lastIncomingUtc = DateTimeOffset.MinValue;
+  private volatile SourceSelector.Selection? _selection;
+  private SourceSelector.Selection? _lastOutput;
+  private volatile bool _showInDiscord;
+  private int _visibilityRevision;
 
   // Track/PlayState Change Detection
   private string? _lastSongKey;
   private bool? _lastIsPlaying;
-  private DateTimeOffset? _pausedSinceUtc;
 
   // Verhindert, dass dieselbe abgelehnte Button-URL bei jedem Update erneut
   // protokolliert wird.
@@ -58,7 +61,9 @@ public sealed class PresenceService
   // auch ohne neuen Status der Extension wiederhergestellt werden kann.
   private DiscordActivity? _lastSentActivity;
 
-  private bool _discordOk = true;
+  private bool _discordOk;
+  private bool _discordClearPending;
+  private bool _lastDiscordWasClear;
   private string? _lastDiscordError;
   private DateTimeOffset? _lastDiscordOkUtc;
   private DiscordCommandOutcome? _lastDiscordOutcome;
@@ -86,9 +91,17 @@ public sealed class PresenceService
   }
 
   public PresenceService(IDiscordPresenceClient discord, AppSettings settings)
+      : this(discord, settings, TimeProvider.System)
+  {
+  }
+
+  internal PresenceService(IDiscordPresenceClient discord, AppSettings settings, TimeProvider clock)
   {
     _discord = discord;
     _settings = settings;
+    _clock = clock;
+    _showInDiscord = settings.ShowInDiscord;
+    _discordClearPending = !_showInDiscord;
   }
 
   /// <summary>Der letzte Fehler war: Discord läuft nicht.</summary>
@@ -103,12 +116,44 @@ public sealed class PresenceService
       return (_discordOk, _lastDiscordError, _lastDiscordOkUtc, _lastDiscordOutcome, _discordNotRunning);
   }
 
-  public async Task HandleAsync(YtmState state, CancellationToken ct)
+  internal (bool DiscordOk, string? LastDiscordError, DateTimeOffset? LastDiscordOkUtc, DiscordCommandOutcome? LastDiscordOutcome,
+      bool DiscordNotRunning, bool DiscordClearPending, bool LastDiscordWasClear) GetDisplayStatusSnapshot()
   {
-    await _operationGate.WaitAsync(ct);
+    lock (_statusSync)
+      return (_discordOk, _lastDiscordError, _lastDiscordOkUtc, _lastDiscordOutcome,
+          _discordNotRunning, _discordClearPending, _lastDiscordWasClear);
+  }
+
+  public async Task SetShowInDiscordAsync(bool enabled)
+  {
+    // Block queued sends immediately. Only the latest enable request may
+    // reopen the gate, after any in-flight SET and its matching clear.
+    int revision;
+    lock (_statusSync)
+    {
+      revision = ++_visibilityRevision;
+      if (!enabled)
+        _showInDiscord = false;
+    }
+
+    await _operationGate.WaitAsync();
     try
     {
-      await HandleCoreAsync(state, ct);
+      if (!enabled)
+      {
+        await ClearPresenceAsync(CancellationToken.None);
+        return;
+      }
+
+      lock (_statusSync)
+      {
+        if (revision != _visibilityRevision)
+          return;
+        _showInDiscord = true;
+      }
+
+      if (_selection is { } current && CanSend(current))
+        await HandleCoreAsync(current, CancellationToken.None, force: true);
     }
     finally
     {
@@ -116,21 +161,54 @@ public sealed class PresenceService
     }
   }
 
-  private async Task HandleCoreAsync(YtmState state, CancellationToken ct)
+  public Task HandleAsync(YtmState state, CancellationToken ct)
   {
-    var now = DateTimeOffset.UtcNow;
-    _lastIncomingUtc = now;
-
     if (!string.Equals(state.Source, "ytmusic", StringComparison.Ordinal))
+      return Task.CompletedTask;
+
+    var now = _clock.GetUtcNow();
+    var pausedSince = SourceSelector.Selection.PauseStart(state, _selection, now);
+    return HandleSelectionAsync(new SourceSelector.Selection(state, now, pausedSince, 0), ct);
+  }
+
+  internal async Task HandleSelectionAsync(SourceSelector.Selection? selection, CancellationToken ct)
+  {
+    // Record source loss even when a previous Discord call is still waiting
+    // for a reply. The existing activity retains its original idle deadline.
+    lock (_statusSync)
+      _selection = selection;
+
+    if (selection is not null && !_showInDiscord)
       return;
 
-    if (_settings.OnlyShowWhenPlaying && !state.IsPlaying)
+    await _operationGate.WaitAsync(ct);
+    try
     {
-      await ClearPresenceAsync(ct);
-      ResetPresenceTracking();
+      if (selection is not null && CanSend(selection))
+        await HandleCoreAsync(selection, ct);
+    }
+    finally
+    {
+      _operationGate.Release();
+    }
+  }
+
+  private bool CanSend(SourceSelector.Selection selection)
+    => _showInDiscord && ReferenceEquals(selection, _selection) && selection.IsCurrent(_clock.GetUtcNow(), _settings);
+
+  private async Task HandleCoreAsync(SourceSelector.Selection selection, CancellationToken ct, bool force = false)
+  {
+    var state = selection.State;
+    var sourceChanged = _lastOutput?.SourceId != selection.SourceId;
+    if ((_settings.OnlyShowWhenPlaying && !state.IsPlaying) ||
+        (state.IsAd && _settings.AdBehavior == AdBehavior.Clear))
+    {
+      if (_lastOutput is not null || !_lastDiscordWasClear)
+        await ClearPresenceAsync(ct);
       return;
     }
 
+    _lastOutput = selection;
     var rawTitle = state.Title ?? "";
     var rawArtist = ResolveArtist(state);
     var songKey = state.IsAd ? "AD" : $"{Clamp(rawTitle, 128)}\u001F{Clamp(rawArtist, 128)}";
@@ -139,14 +217,12 @@ public sealed class PresenceService
 
     _lastSongKey = songKey;
     _lastIsPlaying = state.IsPlaying;
-    _pausedSinceUtc = state.IsPlaying ? null : (_pausedSinceUtc ?? now);
-
-    var criticalChange = trackChanged || playStateChanged;
+    var criticalChange = force || sourceChanged || trackChanged || playStateChanged;
 
     if (state.IsAd)
     {
-      _pausedSinceUtc = null;
-      await HandleAdAsync(criticalChange, ct);
+      if (_settings.AdBehavior == AdBehavior.ShowAdvertisement)
+        await TryUpdateAsync(selection, "AD", BuildAdActivity(), criticalChange, ct);
       return;
     }
 
@@ -159,7 +235,9 @@ public sealed class PresenceService
     var trackUrl = GetBestTrackUrl(state);
 
     var largeImage = SelectLargeImage(state);
-    var timestamps = StabilizeTimestamps(state.IsPlaying ? TryBuildTimestamps(state) : null);
+    var timestamps = TryBuildTimestamps(state, selection.LastSeenUtc);
+    if (!sourceChanged && !trackChanged)
+      timestamps = StabilizeTimestamps(timestamps);
     var activity = BuildActivity(state, title, artist, trackUrl, largeImage, timestamps);
 
     // Der Key enthält alles, was Discord anzeigt. Normales Abspielen ändert
@@ -174,7 +252,7 @@ public sealed class PresenceService
     // folgen, nicht erst nach dem Mindestintervall.
     var seeked = timestamps is not null && _lastSentTimestamps is not null && timestamps != _lastSentTimestamps;
 
-    await TryUpdateAsync(key, activity, force: criticalChange || seeked, ct);
+    await TryUpdateAsync(selection, key, activity, force: criticalChange || seeked, ct);
   }
 
   public async Task ClearIfIdleAsync(CancellationToken ct)
@@ -192,124 +270,95 @@ public sealed class PresenceService
 
   private async Task ClearIfIdleCoreAsync(CancellationToken ct)
   {
-    if (_lastIncomingUtc == DateTimeOffset.MinValue)
-      return;
-
-    var now = DateTimeOffset.UtcNow;
-
-    if (_pausedSinceUtc is not null)
+    // Only the background timer retries an unconfirmed clear. Track updates
+    // must not hammer Discord while it is unavailable.
+    var now = _clock.GetUtcNow();
+    lock (_statusSync)
     {
-      var pausedSeconds = (now - _pausedSinceUtc.Value).TotalSeconds;
-      if (pausedSeconds >= _settings.PausedClearSeconds)
-      {
-        await ClearPresenceAsync(ct);
-        ResetPresenceTracking();
-        return;
-      }
+      if (_selection?.IsExpired(now, _settings) == true)
+        _selection = null;
     }
 
-    var idleSeconds = (now - _lastIncomingUtc).TotalSeconds;
-    if (idleSeconds < _settings.IdleClearSeconds)
+    if (_discordClearPending || _lastOutput?.IsExpired(now, _settings) == true)
     {
-      await RestoreAfterConnectionLossAsync(ct);
+      await ClearPresenceAsync(ct);
+      // A paused source may never send another update. Enabling sharing
+      // while offline must still take effect after the pending clear.
+      if (!_discordClearPending && _selection is { } latest && CanSend(latest))
+        await HandleCoreAsync(latest, ct);
       return;
     }
 
-    await ClearPresenceAsync(ct);
-    ResetPresenceTracking();
-  }
-
-  /// <summary>
-  /// Nach einem Neustart von Discord ist die Aktivität dort verschwunden.
-  /// Beim Abspielen holt das der nächste Status der Extension nach. Bei
-  /// Pause kommt aber keiner, solange sich nichts ändert; die Presence fehlte
-  /// dann bis zum nächsten Play oder Trackwechsel. Die regelmäßige Prüfung
-  /// sendet deshalb die zuletzt gesetzte Aktivität erneut.
-  /// </summary>
-  private async Task RestoreAfterConnectionLossAsync(CancellationToken ct)
-  {
-    if (_discord.IsReady || _lastSentActivity is null || _lastPresenceKey is null)
-      return;
-
-    await TryUpdateAsync(_lastPresenceKey, _lastSentActivity, force: false, ct);
+    if (!_discord.IsReady && _selection is { } current && CanSend(current))
+      await HandleCoreAsync(current, ct);
   }
 
   private async Task ClearPresenceAsync(CancellationToken ct)
   {
+    _lastOutput = null;
+    _lastPresenceKey = null;
+    _lastUpdateUtc = DateTimeOffset.MinValue;
+    _lastSongKey = null;
+    _lastIsPlaying = null;
+    _lastSentTimestamps = null;
+    _lastSentActivity = null;
+
+    lock (_statusSync)
+      _discordClearPending = true;
+
     try
     {
       await _discord.EnsureConnectedAsync(ct);
-      RecordResult(await _discord.ClearActivityAsync(ct));
+      RecordResult(await _discord.ClearActivityAsync(ct), clear: true);
+    }
+    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+    {
+      throw;
     }
     catch (Exception ex)
     {
-      MarkDiscordError(ex);
+      MarkDiscordError(ex, clear: true);
     }
   }
 
-  private void ResetPresenceTracking()
-  {
-    _lastIncomingUtc = DateTimeOffset.MinValue;
-    _lastPresenceKey = null;
-    _lastUpdateUtc = DateTimeOffset.MinValue;
-
-    _lastSongKey = null;
-    _lastIsPlaying = null;
-    _pausedSinceUtc = null;
-    _lastSentTimestamps = null;
-    _lastSentActivity = null;
-  }
-
-  private async Task HandleAdAsync(bool criticalChange, CancellationToken ct)
-  {
-    switch (_settings.AdBehavior)
-    {
-      case AdBehavior.Ignore:
-        return;
-
-      case AdBehavior.Clear:
-        await ClearPresenceAsync(ct);
-        ResetPresenceTracking();
-        return;
-
-      default:
-        var adAssets = new DiscordAssets(
+  private DiscordActivity BuildAdActivity()
+    => new(
+        Details: "YouTube Music",
+        State: PresenceText.Advertisement,
+        Timestamps: null,
+        Assets: new DiscordAssets(
             LargeImage: _settings.Assets.LargeImageKey,
             LargeText: _settings.Assets.LargeImageText,
             SmallImage: null,
-            SmallText: null);
+            SmallText: null),
+        Buttons: null,
+        Type: DiscordActivityType.Listening,
+        Name: ActivityName
+    );
 
-        var adActivity = new DiscordActivity(
-            Details: "YouTube Music",
-            State: PresenceText.Advertisement,
-            Timestamps: null,
-            Assets: adAssets,
-            Buttons: null,
-            Type: DiscordActivityType.Listening,
-            Name: ActivityName
-        );
-
-        await TryUpdateAsync("AD", adActivity, force: criticalChange, ct);
-        return;
-    }
-  }
-
-  private async Task TryUpdateAsync(string key, DiscordActivity activity, bool force, CancellationToken ct)
+  private async Task TryUpdateAsync(SourceSelector.Selection selection, string key, DiscordActivity activity, bool force, CancellationToken ct)
   {
-    var now = DateTimeOffset.UtcNow;
+    var now = _clock.GetUtcNow();
     var minInterval = TimeSpan.FromSeconds(_settings.MinDiscordUpdateSeconds);
 
     // Nach einem Verbindungsverlust, etwa bei einem Neustart von Discord, ist
     // die Aktivität dort verschwunden, auch wenn der Key gleich geblieben
     // ist. Bis 1.6.0 holte das der Zeittext nach, der alle paar Sekunden ein
     // Update erzwang.
-    var changed = !string.Equals(key, _lastPresenceKey, StringComparison.Ordinal) || !_discord.IsReady;
+    var sameActivity = string.Equals(key, _lastPresenceKey, StringComparison.Ordinal);
+    var reconnecting = !_discord.IsReady;
+    var changed = !sameActivity || reconnecting;
 
     // Critical changes (Track oder Play/Pause) sofort zulassen
     var allowed = force || (now - _lastUpdateUtc) >= minInterval;
 
     if (!changed || !allowed)
       return;
+
+    // A newer selection can arrive during the handshake. It must still be
+    // sent if it matches the last activity on the previous connection.
+    if (reconnecting)
+      _lastPresenceKey = null;
 
     try
     {
@@ -321,7 +370,17 @@ public sealed class PresenceService
       // Befehl CLEAR_ACTIVITY benutzte. Seit das Löschen tatsächlich
       // funktioniert, würde derselbe Ablauf die Presence bei jedem Track- und
       // Play/Pause-Wechsel kurz verschwinden lassen.
-      var result = await _discord.SetActivityAsync(activity, ct);
+      if (sameActivity && _lastSentActivity is not null)
+        activity = _lastSentActivity;
+
+      Task<DiscordCommandResult> send;
+      lock (_statusSync)
+      {
+        if (!CanSend(selection))
+          return;
+        send = _discord.SetActivityAsync(activity, ct);
+      }
+      var result = await send;
 
       // Auch eine abgelehnte oder unbeantwortete Aktivität gilt als gesendet:
       // Dieselbe Aktivität erneut zu schicken, würde nur dasselbe Ergebnis
@@ -331,11 +390,15 @@ public sealed class PresenceService
       _lastSentActivity = activity;
       _lastUpdateUtc = now;
 
-      RecordResult(result);
+      RecordResult(result, clear: false);
+    }
+    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+    {
+      throw;
     }
     catch (Exception ex)
     {
-      MarkDiscordError(ex);
+      MarkDiscordError(ex, clear: false);
     }
   }
 
@@ -377,7 +440,7 @@ public sealed class PresenceService
     else if (!string.Equals(trackUrl, _lastRejectedButtonUrl, StringComparison.Ordinal))
     {
       _lastRejectedButtonUrl = trackUrl;
-      Logger.Warn($"Track button omitted: '{trackUrl}' is not a valid button URL.");
+      Logger.Warn("Track button omitted because its URL is invalid.");
     }
 
     buttons.Add(new DiscordButton("YouTube Music", "https://music.youtube.com/"));
@@ -537,7 +600,7 @@ public sealed class PresenceService
     return $"https://i.ytimg.com/vi/{videoId}/mqdefault.jpg";
   }
 
-  private static bool IsVideoId(string value)
+  internal static bool IsVideoId(string value)
       => value.Length == 11 && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
   private static bool IsAlbumArtHost(string host)
@@ -579,7 +642,7 @@ public sealed class PresenceService
     if (!double.IsFinite(p) || !double.IsFinite(d))
       return false;
 
-    if (d <= 0 || p < 0)
+    if (d <= 0 || p < 0 || p >= TimeSpan.MaxValue.TotalSeconds)
       return false;
 
     // clamp p to [0..d] (YT kann manchmal kurz drüber liegen)
@@ -620,7 +683,7 @@ public sealed class PresenceService
         : $"{ts.Minutes}:{ts.Seconds:D2}";
   }
 
-  private static DiscordTimestamps? TryBuildTimestamps(YtmState state)
+  private static DiscordTimestamps? TryBuildTimestamps(YtmState state, DateTimeOffset observed)
   {
     if (!state.IsPlaying)
       return null;
@@ -631,10 +694,12 @@ public sealed class PresenceService
     if (!double.IsFinite(pos) || !double.IsFinite(dur))
       return null;
 
-    if (dur <= 0 || pos < 0 || pos > dur)
+    if (dur <= 0 || pos < 0 || pos > dur ||
+        pos >= (observed - DateTimeOffset.MinValue).TotalSeconds ||
+        dur - pos >= (DateTimeOffset.MaxValue - observed).TotalSeconds)
       return null;
 
-    var start = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(pos);
+    var start = observed - TimeSpan.FromSeconds(pos);
     var end = start + TimeSpan.FromSeconds(dur);
 
     return new DiscordTimestamps(start.ToUnixTimeSeconds(), end.ToUnixTimeSeconds());
@@ -784,21 +849,23 @@ public sealed class PresenceService
 
   // Erst Discords Antwort entscheidet über den Status, nicht das Schreiben
   // des Befehls.
-  private void RecordResult(DiscordCommandResult result)
+  private void RecordResult(DiscordCommandResult result, bool clear)
   {
-    switch (result.Outcome)
+    lock (_statusSync)
     {
-      case DiscordCommandOutcome.Accepted:
-        MarkDiscordOk();
-        return;
-
-      case DiscordCommandOutcome.Rejected:
-        MarkDiscordProblem(DiscordCommandOutcome.Rejected, DescribeRejection(result));
-        return;
-
-      default:
-        MarkDiscordProblem(DiscordCommandOutcome.NoReply, "Discord did not answer.");
-        return;
+      _discordOk = result.Outcome == DiscordCommandOutcome.Accepted;
+      _lastDiscordWasClear = clear;
+      _discordClearPending = !_discordOk && (clear || _discordClearPending);
+      _lastDiscordOutcome = result.Outcome;
+      _discordNotRunning = false;
+      if (_discordOk)
+        _lastDiscordOkUtc = _clock.GetUtcNow();
+      _lastDiscordError = result.Outcome switch
+      {
+        DiscordCommandOutcome.Accepted => null,
+        DiscordCommandOutcome.Rejected => DescribeRejection(result),
+        _ => "Discord did not answer."
+      };
     }
   }
 
@@ -808,33 +875,11 @@ public sealed class PresenceService
     return result.ErrorCode is int code ? $"{message} (code {code})" : message;
   }
 
-  private void MarkDiscordOk()
+  private void MarkDiscordError(Exception ex, bool clear)
   {
     lock (_statusSync)
     {
-      _discordOk = true;
-      _lastDiscordError = null;
-      _lastDiscordOkUtc = DateTimeOffset.UtcNow;
-      _lastDiscordOutcome = DiscordCommandOutcome.Accepted;
-      _discordNotRunning = false;
-    }
-  }
-
-  private void MarkDiscordProblem(DiscordCommandOutcome outcome, string message)
-  {
-    lock (_statusSync)
-    {
-      _discordOk = false;
-      _lastDiscordError = message;
-      _lastDiscordOutcome = outcome;
-      _discordNotRunning = false;
-    }
-  }
-
-  private void MarkDiscordError(Exception ex)
-  {
-    lock (_statusSync)
-    {
+      _lastDiscordWasClear = clear;
       _discordOk = false;
       _lastDiscordError = ex.Message;
       _lastDiscordOutcome = null;

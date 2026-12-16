@@ -16,4 +16,9 @@ public sealed record YtmState(
     [property: JsonPropertyName("isAd")] bool IsAd,
     [property: JsonPropertyName("ts")] long TimestampUnixMs,
     [property: JsonPropertyName("token")] string? Token = null
-);
+)
+{
+  // Derived before normalization merges the page and share URLs for Discord.
+  [JsonIgnore]
+  internal string? SongLink { get; init; }
+}

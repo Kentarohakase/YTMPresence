@@ -20,5 +20,10 @@ public sealed record CompanionStatus(
     DiscordCommandOutcome? LastDiscordOutcome = null,
     string? SelectedSource = null,
     bool DiscordNotRunning = false,
-    string? SelectedExtensionVersion = null
+    string? SelectedExtensionVersion = null,
+    bool HasCurrentTrack = false,
+    bool IsAd = false,
+    bool DiscordClearPending = false,
+    bool LastDiscordWasClear = false,
+    string? SongLink = null
 );

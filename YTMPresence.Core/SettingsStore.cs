@@ -8,6 +8,7 @@ public static class SettingsStore
 {
   private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
   private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
+  private static readonly Lock UpdateLock = new();
 
   public static string GetDefaultSettingsPath()
   {
@@ -39,6 +40,36 @@ public static class SettingsStore
     catch (Exception ex) when (ex is JsonException or NotSupportedException)
     {
       return RecoverCorruptedSettings(settingsPath);
+    }
+  }
+
+  /// <returns>Whether the saved connection differs from the running connection.</returns>
+  public static bool Update(
+      string settingsPath,
+      AppSettings settings,
+      SettingsChanges changes,
+      SettingsChanges? original = null)
+  {
+    lock (UpdateLock)
+    {
+      var pending = settings.Copy();
+      changes.ApplyTo(pending, original);
+
+      // Hide immediately even if saving fails. Other edits only go live after
+      // the file has been replaced, including a request to show music again.
+      if (!pending.ShowInDiscord)
+        settings.ShowInDiscord = false;
+
+      Save(settingsPath, pending);
+
+      var restart = pending.DiscordClientId != settings.DiscordClientId ||
+          !string.Equals(pending.ListenHost, settings.ListenHost, StringComparison.OrdinalIgnoreCase) ||
+          pending.ListenPort != settings.ListenPort ||
+          pending.WebSocketPath != settings.WebSocketPath ||
+          pending.SecurityToken != settings.SecurityToken;
+
+      SettingsChanges.Capture(pending).ApplyTo(settings);
+      return restart;
     }
   }
 

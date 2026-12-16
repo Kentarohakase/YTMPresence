@@ -2,14 +2,23 @@ using YTMPresence.Core;
 
 namespace YTMPresence.Core.Tests;
 
+internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
+{
+  public override DateTimeOffset GetUtcNow() => now;
+  public void Advance(TimeSpan by) => now += by;
+}
+
 public class PresenceServiceTests
 {
-  private sealed class FakeDiscordClient : IDiscordPresenceClient
+  internal sealed class FakeDiscordClient : IDiscordPresenceClient
   {
     public int EnsureCount;
     public int SetCount;
     public int ClearCount;
     public DiscordActivity? LastActivity;
+    public Task Connection = Task.CompletedTask;
+    public Task<DiscordCommandResult>? Send;
+    public List<string> Commands { get; } = new();
 
     // Was Discord auf den naechsten Befehl antwortet.
     public DiscordCommandResult NextResult = DiscordCommandResult.Accepted;
@@ -21,19 +30,21 @@ public class PresenceServiceTests
     {
       EnsureCount++;
       IsReady = true;
-      return Task.CompletedTask;
+      return Connection;
     }
 
     public Task<DiscordCommandResult> SetActivityAsync(DiscordActivity activity, CancellationToken ct)
     {
       SetCount++;
       LastActivity = activity;
-      return Task.FromResult(NextResult);
+      Commands.Add(activity.Details ?? "");
+      return Send ?? Task.FromResult(NextResult);
     }
 
     public Task<DiscordCommandResult> ClearActivityAsync(CancellationToken ct)
     {
       ClearCount++;
+      Commands.Add("clear");
       return Task.FromResult(NextResult);
     }
   }
@@ -87,6 +98,288 @@ public class PresenceServiceTests
       IsAd: isAd,
       TimestampUnixMs: 0,
       Token: null);
+
+  [Fact]
+  public void BeforeFirstCommand_NoDiscordReplyIsReported()
+  {
+    var service = new PresenceService(new FakeDiscordClient(), new AppSettings());
+    var status = service.GetStatusSnapshot();
+    Assert.False(status.DiscordOk);
+    Assert.Null(status.LastDiscordOutcome);
+    Assert.Null(status.LastDiscordOkUtc);
+    Assert.Null(status.LastDiscordError);
+  }
+
+  [Fact]
+  public async Task ReconnectSupersededDuringHandshake_StillSendsTheLatestTrackOnce()
+  {
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings { MinDiscordUpdateSeconds = 0 });
+    await service.HandleAsync(Playing(), CancellationToken.None);
+    var connection = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    discord.Connection = connection.Task;
+    discord.IsReady = false;
+    var reconnecting = service.ClearIfIdleAsync(CancellationToken.None);
+    var update = service.HandleAsync(Playing(), CancellationToken.None);
+    connection.SetResult();
+    await Task.WhenAll(reconnecting, update);
+    Assert.Equal(["Song", "Song"], discord.Commands);
+  }
+
+  [Fact]
+  public async Task IgnoredAd_DoesNotReplayThePreviousTrackOnDiscordRestart()
+  {
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings { AdBehavior = AdBehavior.Ignore });
+    await service.HandleAsync(Playing(), CancellationToken.None);
+    await service.HandleAsync(Playing(isAd: true), CancellationToken.None);
+    discord.IsReady = false;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.Equal(["Song"], discord.Commands);
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task UnrepresentableTimes_DoNotPreventTheTitleFromBeingSent(bool playing)
+  {
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings());
+    var state = PlayingAt(double.MaxValue, playing) with { DurationSeconds = double.MaxValue };
+    await service.HandleAsync(state, CancellationToken.None);
+    Assert.Equal(["Song"], discord.Commands);
+    Assert.Null(discord.LastActivity?.Timestamps);
+  }
+
+  [Fact]
+  public async Task HidingDuringConnection_BlocksTheSendAndClears()
+  {
+    var connection = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var discord = new FakeDiscordClient { Connection = connection.Task };
+    var service = new PresenceService(discord, new AppSettings());
+    var connecting = service.HandleAsync(Playing(), CancellationToken.None);
+    Assert.Equal(1, discord.EnsureCount);
+
+    var hide = service.SetShowInDiscordAsync(false);
+    connection.SetResult();
+    await Task.WhenAll(connecting, hide);
+
+    Assert.Equal(["clear"], discord.Commands);
+    var status = service.GetDisplayStatusSnapshot();
+    Assert.True(status.DiscordOk);
+    Assert.True(status.LastDiscordWasClear);
+    Assert.False(status.DiscordClearPending);
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task HidingDuringSend_ClearsAfterItAndOnlyRestoresTheLatestSelectionWhenEnabled(bool enable)
+  {
+    var send = new TaskCompletionSource<DiscordCommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var discord = new FakeDiscordClient { Send = send.Task };
+    var service = new PresenceService(discord, new AppSettings());
+    var sending = service.HandleAsync(Playing("First"), CancellationToken.None);
+    Assert.Equal(["First"], discord.Commands);
+    var queued = service.HandleAsync(Playing("Queued"), CancellationToken.None);
+    var hide = service.SetShowInDiscordAsync(false);
+    await service.HandleAsync(Playing("Latest"), CancellationToken.None);
+    var show = enable ? service.SetShowInDiscordAsync(true) : Task.CompletedTask;
+    Assert.Equal(["First"], discord.Commands);
+
+    send.SetResult(DiscordCommandResult.Accepted);
+    await Task.WhenAll(sending, queued, hide, show);
+
+    if (enable)
+      Assert.Equal(["First", "clear", "Latest"], discord.Commands);
+    else
+      Assert.Equal(["First", "clear"], discord.Commands);
+  }
+
+  [Fact]
+  public async Task HidingAgainWhileAnEnableIsQueued_DoesNotLeakATrack()
+  {
+    var send = new TaskCompletionSource<DiscordCommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var discord = new FakeDiscordClient { Send = send.Task };
+    var service = new PresenceService(discord, new AppSettings());
+    var sending = service.HandleAsync(Playing("First"), CancellationToken.None);
+    var hide = service.SetShowInDiscordAsync(false);
+    var show = service.SetShowInDiscordAsync(true);
+    var hideAgain = service.SetShowInDiscordAsync(false);
+    await service.HandleAsync(Playing("Private"), CancellationToken.None);
+
+    send.SetResult(DiscordCommandResult.Accepted);
+    await Task.WhenAll(sending, hide, show, hideAgain);
+    Assert.Equal(1, discord.SetCount);
+    Assert.Equal("clear", discord.Commands.Last());
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task UnconfirmedClear_IsRetriedByTimerWithoutReplayingMusicOrAds(bool rejected)
+  {
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings());
+    await service.HandleAsync(Playing(), CancellationToken.None);
+    discord.NextResult = rejected ? DiscordCommandResult.Rejected(4000, "Busy") : DiscordCommandResult.NoReply;
+    await service.SetShowInDiscordAsync(false);
+    Assert.True(service.GetDisplayStatusSnapshot().DiscordClearPending);
+    Assert.False(service.DiscordOk);
+
+    discord.IsReady = false;
+    await service.HandleAsync(Playing("Other"), CancellationToken.None);
+    await service.HandleAsync(Playing(isAd: true), CancellationToken.None);
+    Assert.Equal(1, discord.ClearCount);
+    discord.NextResult = DiscordCommandResult.Accepted;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.False(service.GetDisplayStatusSnapshot().DiscordClearPending);
+    Assert.True(service.GetDisplayStatusSnapshot().LastDiscordWasClear);
+    discord.IsReady = false;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.Equal(["Song", "clear", "clear"], discord.Commands);
+  }
+
+  [Fact]
+  public async Task ReenabledWhileOffline_RestoresCurrentPauseAfterPendingClear()
+  {
+    var discord = new SwitchableDiscordClient();
+    var service = new PresenceService(discord, new AppSettings());
+    await service.SetShowInDiscordAsync(false);
+    await service.HandleAsync(Playing("Paused") with { IsPlaying = false }, CancellationToken.None);
+    await service.SetShowInDiscordAsync(true);
+    Assert.True(service.GetDisplayStatusSnapshot().DiscordClearPending);
+
+    discord.Running = true;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    var result = service.GetDisplayStatusSnapshot();
+    Assert.True(result.DiscordOk);
+    Assert.False(result.DiscordClearPending);
+    Assert.False(result.LastDiscordWasClear);
+  }
+
+  [Fact]
+  public async Task UnavailableDiscord_RetriesClearOnReconnect()
+  {
+    var discord = new SwitchableDiscordClient();
+    var service = new PresenceService(discord, new AppSettings());
+    await service.SetShowInDiscordAsync(false);
+    Assert.True(service.GetDisplayStatusSnapshot().DiscordClearPending);
+    Assert.True(service.DiscordNotRunning);
+
+    discord.Running = true;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    var status = service.GetDisplayStatusSnapshot();
+    Assert.False(status.DiscordClearPending);
+    Assert.True(status.DiscordOk);
+    Assert.True(status.LastDiscordWasClear);
+  }
+
+  [Theory]
+  [InlineData(AdBehavior.Ignore, 0)]
+  [InlineData(AdBehavior.Clear, 0)]
+  [InlineData(AdBehavior.ShowAdvertisement, 1)]
+  public async Task Reenable_UsesTheCurrentAdPolicy(AdBehavior behavior, int expected)
+  {
+    var settings = new AppSettings { ShowInDiscord = false };
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, settings);
+    await service.HandleAsync(Playing("Private"), CancellationToken.None);
+    await service.HandleAsync(Playing(isAd: true), CancellationToken.None);
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.Equal(0, discord.SetCount);
+
+    settings.AdBehavior = behavior;
+    await service.SetShowInDiscordAsync(true);
+    Assert.Equal(expected, discord.SetCount);
+    if (expected > 0)
+      Assert.Equal(PresenceText.Advertisement, discord.LastActivity?.State);
+  }
+
+  [Fact]
+  public async Task Reenable_DoesNotRestoreExpiredPlayingDataOrAPauseHiddenByPolicy()
+  {
+    var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+    var settings = new AppSettings { ShowInDiscord = false, OnlyShowWhenPlaying = true };
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, settings, clock);
+    await service.HandleAsync(Playing(), CancellationToken.None);
+    clock.Advance(TimeSpan.FromSeconds(16));
+    await service.SetShowInDiscordAsync(true);
+    Assert.Equal(0, discord.SetCount);
+
+    await service.SetShowInDiscordAsync(false);
+    await service.HandleAsync(Playing(isPlaying: false), CancellationToken.None);
+    await service.SetShowInDiscordAsync(true);
+    Assert.Equal(0, discord.SetCount);
+    settings.OnlyShowWhenPlaying = false;
+    await service.SetShowInDiscordAsync(true);
+    Assert.Equal(1, discord.SetCount);
+  }
+
+  [Fact]
+  public async Task FreshFallback_UsesItsOriginalPositionAndTimeEvenWithAnIdenticalTitle()
+  {
+    var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings(), clock);
+    var selector = new SourceSelector();
+    selector.Update(1, "Chrome", PlayingAt(10), clock.GetUtcNow());
+    await service.HandleSelectionAsync(selector.Selected, CancellationToken.None);
+    clock.Advance(TimeSpan.FromSeconds(1));
+    selector.Update(2, "Edge", PlayingAt(70), clock.GetUtcNow());
+    clock.Advance(TimeSpan.FromSeconds(5));
+    selector.Remove(1, clock.GetUtcNow());
+    await service.HandleSelectionAsync(selector.Selected, CancellationToken.None);
+    Assert.Equal(2, discord.SetCount);
+    Assert.Equal(-69L, discord.LastActivity?.Timestamps?.StartUnixSeconds);
+
+    discord.IsReady = false;
+    clock.Advance(TimeSpan.FromSeconds(11));
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.Equal(2, discord.SetCount);
+    Assert.Equal(0, discord.ClearCount);
+  }
+
+  [Fact]
+  public async Task PausedFallback_KeepsTheOriginalPauseDeadline()
+  {
+    var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+    var settings = new AppSettings { PausedClearSeconds = 25 };
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, settings, clock);
+    var selector = new SourceSelector(settings);
+    selector.Update(1, "Chrome", Playing("A"), clock.GetUtcNow());
+    selector.Update(2, "Edge", Playing("B", isPlaying: false), clock.GetUtcNow());
+    clock.Advance(TimeSpan.FromSeconds(10));
+    selector.Update(2, "Edge", Playing("B", isPlaying: false), clock.GetUtcNow());
+    selector.Remove(1, clock.GetUtcNow());
+    await service.HandleSelectionAsync(selector.Selected, CancellationToken.None);
+    clock.Advance(TimeSpan.FromSeconds(15));
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    discord.IsReady = false;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.Equal(["B", "clear"], discord.Commands);
+  }
+
+  [Fact]
+  public async Task LosingTheLastSource_PreventsReplayButKeepsTheOriginalIdleDeadline()
+  {
+    var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings { IdleClearSeconds = 40 }, clock);
+    await service.HandleAsync(Playing(), CancellationToken.None);
+    clock.Advance(TimeSpan.FromSeconds(3));
+    await service.HandleSelectionAsync(null, CancellationToken.None);
+    discord.IsReady = false;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.Equal(["Song"], discord.Commands);
+    clock.Advance(TimeSpan.FromSeconds(37));
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    discord.IsReady = false;
+    await service.ClearIfIdleAsync(CancellationToken.None);
+    Assert.Equal(["Song", "clear"], discord.Commands);
+  }
 
   [Fact]
   public async Task PlayingTrack_SetsActivity()

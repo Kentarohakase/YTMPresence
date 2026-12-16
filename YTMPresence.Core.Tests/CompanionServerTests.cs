@@ -4,12 +4,14 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using YTMPresence.Core;
+using FakeDiscordClient = YTMPresence.Core.Tests.PresenceServiceTests.FakeDiscordClient;
 
 namespace YTMPresence.Core.Tests;
 
 public class CompanionServerTests
 {
   private const string Token = "test-token-123";
+  private const string WatchUrl = "https://music.youtube.com/watch?v=AbC09_efg-h";
 
   private static int GetFreePort()
   {
@@ -25,11 +27,11 @@ public class CompanionServerTests
     ListenHost = "127.0.0.1",
     ListenPort = port,
     WebSocketPath = "/ws",
-    SecurityToken = Token,
-    // Ungültige Discord-Client-ID ist hier egal: ohne laufendes Discord
-    // schlägt der IPC-Connect intern fehl und wird abgefangen.
-    DiscordClientId = "0"
+    SecurityToken = Token
   };
+
+  private static CompanionServer CreateServer(int port)
+    => new(ServerSettings(port), new FakeDiscordClient(), TimeProvider.System);
 
   private static async Task<ClientWebSocket> ConnectAsync(int port, CancellationToken ct, string? origin = null)
   {
@@ -82,7 +84,16 @@ public class CompanionServerTests
     }
   }
 
-  private static string StateJson(string token) => JsonSerializer.Serialize(new YtmState(
+  private static async Task KeepAliveAsync(ClientWebSocket client, CancellationToken ct)
+  {
+    await SendAsync(client, JsonSerializer.Serialize(new { type = "YTM_TEST", token = Token }), ct);
+    using var response = JsonDocument.Parse(await ReceiveAsync(client, ct));
+    Assert.True(response.RootElement.GetProperty("ok").GetBoolean());
+  }
+
+  private static string StateJson(string token) => JsonSerializer.Serialize(Song() with { Token = token });
+
+  private static YtmState Song() => new(
     Source: "ytmusic",
     Title: "Test Song",
     Artist: "Test Artist",
@@ -95,7 +106,7 @@ public class CompanionServerTests
     ShareUrl: null,
     IsAd: false,
     TimestampUnixMs: 0,
-    Token: token));
+    Token: Token);
 
   [Theory]
   // Kein Origin: lokale Nicht-Browser-Clients.
@@ -131,7 +142,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     await Assert.ThrowsAnyAsync<WebSocketException>(
@@ -145,7 +156,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(
@@ -161,7 +172,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -176,7 +187,33 @@ public class CompanionServerTests
       ?.InformationalVersion;
     Assert.False(string.IsNullOrWhiteSpace(version));
     Assert.Equal(version, doc.RootElement.GetProperty("companionVersion").GetString());
-    Assert.Null(server.GetStatusSnapshot().LastMessageUtc);
+    var connected = server.GetStatusSnapshot();
+    Assert.Equal(1, connected.ConnectedClients);
+    Assert.Null(connected.LastMessageUtc);
+    Assert.False(connected.HasCurrentTrack);
+    Assert.Null(connected.SelectedSource);
+    Assert.False(connected.DiscordOk);
+    Assert.Null(connected.LastDiscordOutcome);
+    Assert.Null(connected.LastDiscordOkUtc);
+
+    await KeepAliveAsync(client, cts.Token);
+    await SendAsync(client, StateJson(Token), cts.Token);
+    await KeepAliveAsync(client, cts.Token);
+    var playing = server.GetStatusSnapshot();
+    Assert.Equal(1, playing.ConnectedClients);
+    Assert.True(playing.HasCurrentTrack);
+    Assert.True(playing.DiscordOk);
+    Assert.False(playing.LastDiscordWasClear);
+
+    client.Abort();
+    await PollUntilAsync(() => server.GetStatusSnapshot().ConnectedClients == 0, TimeSpan.FromSeconds(5));
+    var closed = server.GetStatusSnapshot();
+    Assert.Equal(0, closed.ConnectedClients);
+    Assert.False(closed.HasCurrentTrack);
+    Assert.Null(closed.SelectedSource);
+    Assert.Null(closed.LastTitle);
+    Assert.Null(closed.LastIsPlaying);
+    Assert.Equal(playing.LastMessageUtc, closed.LastMessageUtc);
   }
 
   [Fact]
@@ -184,7 +221,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
     using var client = await ConnectAsync(port, cts.Token);
     await SendAsync(client, StateJson(Token).Replace("\"isPlaying\":true", "\"isPlaying\":false", StringComparison.Ordinal), cts.Token);
@@ -207,7 +244,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -217,6 +254,7 @@ public class CompanionServerTests
     using var doc = JsonDocument.Parse(response);
     Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
     Assert.True(server.GetStatusSnapshot().UnauthorizedMessages >= 1);
+    Assert.Equal(0, server.GetStatusSnapshot().ConnectedClients);
   }
 
   [Fact]
@@ -224,7 +262,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -242,7 +280,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -260,7 +298,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -282,7 +320,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -316,7 +354,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -334,7 +372,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -375,7 +413,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -389,6 +427,155 @@ public class CompanionServerTests
     var snapshot = server.GetStatusSnapshot();
     Assert.NotNull(snapshot.LastMessageUtc);
     Assert.Equal(expected, snapshot.LastAlbumArtUrl);
+  }
+
+  [Theory]
+  [InlineData(WatchUrl, null)]
+  [InlineData(WatchUrl + "&list=PLabc&t=12&si=tracking#lyrics", WatchUrl)]
+  [InlineData("https://music.youtube.com/watch?list=x&v=AbC09_efg-h", WatchUrl + "&t=25")]
+  public void SongLink_KeepsOnlyTheVideoId(string url, string? shareUrl)
+  {
+    var state = Song() with { Url = url, ShareUrl = shareUrl };
+    Assert.Equal(WatchUrl, CompanionServer.GetSongLink(state));
+  }
+
+  [Theory]
+  [InlineData("https://music.youtube.com/", WatchUrl)]
+  [InlineData("https://music.youtube.com/search?v=AbC09_efg-h", WatchUrl)]
+  [InlineData(WatchUrl, "https://music.youtube.com/search?q=Song")]
+  [InlineData(WatchUrl, "https://music.youtube.com/watch?v=abcdefghijk")]
+  [InlineData(WatchUrl, "https://music.youtube.com/watch?v=bad")]
+  [InlineData(WatchUrl, "https://example.com/watch?v=AbC09_efg-h")]
+  [InlineData(WatchUrl + "&v=AbC09_efg-h", null)]
+  [InlineData(WatchUrl + "&%76=abcdefghijk", WatchUrl)]
+  [InlineData(WatchUrl + "&V=abcdefghijk", null)]
+  [InlineData("https://music.youtube.com/watch?list=x", null)]
+  [InlineData("https://music.youtube.com/watch?v=abc", null)]
+  [InlineData("https://music.youtube.com/watch?v=AbC09_efg.h", null)]
+  [InlineData("https://music.youtube.com/watch?v=AbC09_efg%2Fh", null)]
+  [InlineData("https://music.youtube.com/watch?V=AbC09_efg-h", null)]
+  [InlineData("https://music.youtube.com@evil.example/watch?v=AbC09_efg-h", null)]
+  [InlineData("http://music.youtube.com/watch?v=AbC09_efg-h", null)]
+  public void SongLink_RejectsMissingInvalidAndAmbiguousIds(string url, string? shareUrl)
+  {
+    Assert.Null(CompanionServer.GetSongLink(Song() with { Url = url, ShareUrl = shareUrl }));
+  }
+
+  [Fact]
+  public async Task SongLink_RechecksCurrentTrackAndSourceBeforeCopying()
+  {
+    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    var port = GetFreePort();
+    var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+    await using var server = new CompanionServer(ServerSettings(port), new FakeDiscordClient(), clock);
+    await server.StartAsync();
+    using var first = await ConnectAsync(port, cts.Token);
+    var song = Song() with { Url = WatchUrl + "&list=x", ShareUrl = WatchUrl };
+    await SendAsync(first, JsonSerializer.Serialize(song), cts.Token);
+    await KeepAliveAsync(first, cts.Token);
+    var displayed = server.GetStatusSnapshot();
+    Assert.Equal(WatchUrl, server.GetCurrentSongLink(displayed));
+
+    using var second = await ConnectAsync(port, cts.Token);
+    clock.Advance(TimeSpan.FromSeconds(1));
+    var secondReportedAt = clock.GetUtcNow();
+    await SendAsync(second, JsonSerializer.Serialize(song), cts.Token);
+    await KeepAliveAsync(second, cts.Token);
+    clock.Advance(TimeSpan.FromSeconds(3));
+    first.Abort();
+    await PollUntilAsync(() => server.GetStatusSnapshot().ConnectedClients == 1, TimeSpan.FromSeconds(5));
+    Assert.Null(server.GetCurrentSongLink(displayed));
+    displayed = server.GetStatusSnapshot();
+    Assert.Equal(secondReportedAt, displayed.LastMessageUtc);
+    Assert.Equal(WatchUrl, server.GetCurrentSongLink(displayed));
+
+    await SendAsync(second, JsonSerializer.Serialize(song with { Title = "Different title" }), cts.Token);
+    await KeepAliveAsync(second, cts.Token);
+    Assert.Null(server.GetCurrentSongLink(displayed));
+
+    await SendAsync(second, JsonSerializer.Serialize(song with { IsAd = true }), cts.Token);
+    await KeepAliveAsync(second, cts.Token);
+    Assert.True(server.GetStatusSnapshot().IsAd);
+    Assert.Null(server.GetStatusSnapshot().SongLink);
+    Assert.Null(server.GetCurrentSongLink(displayed));
+
+    await SendAsync(second, JsonSerializer.Serialize(song with { Url = "https://music.youtube.com/" }), cts.Token);
+    await KeepAliveAsync(second, cts.Token);
+    Assert.Null(server.GetStatusSnapshot().SongLink);
+  }
+
+  [Theory]
+  [InlineData(true, 16)]
+  [InlineData(false, 60)]
+  public async Task Keepalive_DoesNotKeepAnExpiredSongAvailable(bool playing, int elapsed)
+  {
+    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    var port = GetFreePort();
+    var settings = ServerSettings(port);
+    settings.PausedClearSeconds = 60;
+    var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+    await using var server = new CompanionServer(settings, new FakeDiscordClient(), clock);
+    await server.StartAsync();
+    using var client = await ConnectAsync(port, cts.Token);
+    await SendAsync(client, JsonSerializer.Serialize(Song() with { Url = WatchUrl, IsPlaying = playing }), cts.Token);
+    await KeepAliveAsync(client, cts.Token);
+    var displayed = server.GetStatusSnapshot();
+    Assert.Equal(WatchUrl, displayed.SongLink);
+
+    clock.Advance(TimeSpan.FromSeconds(elapsed));
+    await KeepAliveAsync(client, cts.Token);
+    var expired = server.GetStatusSnapshot();
+    Assert.Equal(1, expired.ConnectedClients);
+    Assert.Equal(DateTimeOffset.UnixEpoch, expired.LastMessageUtc);
+    Assert.False(expired.HasCurrentTrack);
+    Assert.Null(expired.LastTitle);
+    Assert.Null(expired.SongLink);
+    Assert.Null(server.GetCurrentSongLink(displayed));
+  }
+
+  [Fact]
+  public async Task HiddenPlayback_StaysLocalAcrossServerRestarts()
+  {
+    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    var settings = ServerSettings(GetFreePort());
+    var discord = new FakeDiscordClient();
+    await using (var server = new CompanionServer(settings, discord, TimeProvider.System))
+    {
+      await server.StartAsync();
+      using var client = await ConnectAsync(settings.ListenPort, cts.Token);
+      await SendAsync(client, StateJson(Token), cts.Token);
+      await KeepAliveAsync(client, cts.Token);
+      Assert.Equal(1, discord.SetCount);
+
+      settings.ShowInDiscord = false;
+      await server.SetShowInDiscordAsync(false);
+      var cleared = server.GetStatusSnapshot();
+      Assert.True(cleared.LastDiscordWasClear);
+      Assert.True(cleared.DiscordOk);
+      Assert.False(cleared.DiscordClearPending);
+      Assert.True(cleared.HasCurrentTrack);
+      Assert.Equal(1, cleared.ConnectedClients);
+      client.Abort();
+      await server.StopAsync(cts.Token);
+      await server.StartAsync();
+      using var reconnected = await ConnectAsync(settings.ListenPort, cts.Token);
+      await SendAsync(reconnected, PlaybackJson("Restarted", true), cts.Token);
+      await KeepAliveAsync(reconnected, cts.Token);
+      Assert.Equal("Restarted", server.GetStatusSnapshot().LastTitle);
+      Assert.Equal(1, discord.SetCount);
+    }
+
+    settings.ListenPort = GetFreePort();
+    await using var replacement = new CompanionServer(settings, discord, TimeProvider.System);
+    await replacement.StartAsync();
+    using var next = await ConnectAsync(settings.ListenPort, cts.Token);
+    await SendAsync(next, PlaybackJson("New connection", true), cts.Token);
+    await KeepAliveAsync(next, cts.Token);
+    Assert.Equal("New connection", replacement.GetStatusSnapshot().LastTitle);
+    Assert.Equal(1, discord.SetCount);
+    await replacement.SetShowInDiscordAsync(true);
+    Assert.Equal(2, discord.SetCount);
+    Assert.Equal("New connection", discord.LastActivity?.Details);
   }
 
   [Fact]
@@ -417,7 +604,7 @@ public class CompanionServerTests
     try
     {
       var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-      await using var server = new CompanionServer(ServerSettings(port));
+      await using var server = CreateServer(port);
 
       var ex = await Assert.ThrowsAnyAsync<Exception>(() => server.StartAsync());
       Assert.False(server.IsRunning);
@@ -450,7 +637,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -467,7 +654,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = await ConnectAsync(port, cts.Token);
@@ -486,20 +673,8 @@ public class CompanionServerTests
     Assert.False(CompanionServer.IsAddressInUse(new IOException("disk", new UnauthorizedAccessException())));
   }
 
-  private static string PlaybackJson(string title, bool isPlaying) => JsonSerializer.Serialize(new YtmState(
-    Source: "ytmusic",
-    Title: title,
-    Artist: "Test Artist",
-    Album: null,
-    AlbumArtUrl: null,
-    IsPlaying: isPlaying,
-    PositionSeconds: null,
-    DurationSeconds: null,
-    Url: "https://music.youtube.com/watch?v=abc123",
-    ShareUrl: null,
-    IsAd: false,
-    TimestampUnixMs: 0,
-    Token: Token));
+  private static string PlaybackJson(string title, bool isPlaying)
+    => JsonSerializer.Serialize(Song() with { Title = title, IsPlaying = isPlaying });
 
   // Bricht ein ClientWebSocket-Empfang ab, ist der Socket danach unbrauchbar.
   // Deshalb nur als letzter Schritt eines Tests verwenden.
@@ -539,7 +714,7 @@ public class CompanionServerTests
     // und beide Browser erhielten denselben Befehl.
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     var (playing, paused) = await ConnectPlayingAndPausedAsync(server, port, cts.Token);
@@ -564,7 +739,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     var (playing, paused) = await ConnectPlayingAndPausedAsync(server, port, cts.Token);
@@ -591,7 +766,7 @@ public class CompanionServerTests
   public async Task PlayerCommand_WithoutAnySource_IsNotSent()
   {
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     Assert.False(await server.SendPlayerCommandAsync("play-pause"));
@@ -602,7 +777,7 @@ public class CompanionServerTests
   {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var port = GetFreePort();
-    await using var server = new CompanionServer(ServerSettings(port));
+    await using var server = CreateServer(port);
     await server.StartAsync();
 
     using var client = new ClientWebSocket();

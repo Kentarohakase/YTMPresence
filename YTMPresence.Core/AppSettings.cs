@@ -13,6 +13,8 @@ public sealed class DiscordAssetKeys
   public string LargeImageText { get; set; } = "YouTube Music";
   public string PlaySmallImageKey { get; set; } = "play";
   public string PauseSmallImageKey { get; set; } = "pause";
+
+  internal DiscordAssetKeys Copy() => (DiscordAssetKeys)MemberwiseClone();
 }
 
 public sealed class AppSettings
@@ -26,6 +28,7 @@ public sealed class AppSettings
   public int MinDiscordUpdateSeconds { get; set; } = 15;
   public int IdleClearSeconds { get; set; } = 120;
   public int PausedClearSeconds { get; set; } = 120;
+  public bool ShowInDiscord { get; set; } = true;
   public bool OnlyShowWhenPlaying { get; set; } = false;
 
   /// <summary>
@@ -73,6 +76,13 @@ public sealed class AppSettings
   /// Wird automatisch generiert, wenn leer.
   /// </summary>
   public string SecurityToken { get; set; } = "";
+
+  internal AppSettings Copy()
+  {
+    var copy = (AppSettings)MemberwiseClone();
+    copy.Assets = Assets.Copy();
+    return copy;
+  }
 
   public Uri GetListenUrl() => new($"http://{FormatHostForUri(ListenHost)}:{ListenPort}");
   public string GetWebSocketEndpoint() => $"ws://{FormatHostForUri(ListenHost)}:{ListenPort}{WebSocketPath}";
