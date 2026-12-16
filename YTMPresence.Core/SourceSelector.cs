@@ -73,9 +73,12 @@ internal sealed class SourceSelector(AppSettings? settings = null)
     var observed = state.TimestampUnixMs > 0 && state.TimestampUnixMs < now.ToUnixTimeMilliseconds()
         ? DateTimeOffset.FromUnixTimeMilliseconds(state.TimestampUnixMs)
         : now;
+    if (state.IsPlaying && previous?.LastPlayingUtc is { } lastPlaying && observed < lastPlaying)
+      return null;
+
     // The extension sends its cached paused tab when a playing tab closes.
     // That pause can predate the playing tab's last message on this socket.
-    // Keep its original deadline. Never roll playback back to an older SET.
+    // Keep its original deadline and the last playback time for late messages.
     if (previous is not null && observed < previous.LastSeenUtc &&
         (state.IsPlaying || state.IsAd || !previous.State.IsPlaying ||
          (previous.State.Title == state.Title && previous.State.Artist == state.Artist)))

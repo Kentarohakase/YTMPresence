@@ -159,6 +159,9 @@ public class SourceSelectorTests
     selector.Update(1, "Chrome", State("A", true), T0.AddSeconds(10));
 
     Assert.Equal("B", selector.Update(1, "Chrome", paused, T0.AddSeconds(11))?.Title);
+    var late = State("A", true) with { TimestampUnixMs = T0.AddSeconds(8).ToUnixTimeMilliseconds() };
+    Assert.Null(selector.Update(1, "Chrome", late, T0.AddSeconds(12)));
+    Assert.Equal("B", selector.Selected?.State.Title);
     Assert.Equal(T0.AddSeconds(1), selector.Selected?.LastSeenUtc);
     Assert.False(selector.Selected!.IsCurrent(T0.AddSeconds(21), settings));
   }
