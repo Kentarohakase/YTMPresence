@@ -3,105 +3,113 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:tw="clr-namespace:YTMPresence.TrayWpf"
         Title="{x:Static tw:UiText.DiagWindowTitle}"
-        Width="560"
-        Height="460"
-        MinWidth="520"
-        MinHeight="420"
+        Style="{StaticResource Dialog}"
+        Width="580" Height="610"
         WindowStartupLocation="CenterScreen">
-    <Grid Margin="16">
+    <Grid Margin="12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Text="{x:Static tw:UiText.DiagHeading}"
-                   FontSize="22"
-                   FontWeight="SemiBold"
-                   Margin="0,0,0,12" />
+        <ScrollViewer Style="{StaticResource DialogScroll}">
+            <StackPanel Margin="4">
+                <TextBlock Text="{x:Static tw:UiText.DiagHeading}" Style="{StaticResource Heading}" />
+                <Border BorderBrush="#D0D0D0" BorderThickness="1" CornerRadius="6" Padding="12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="150" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-        <Border Grid.Row="1"
-                BorderBrush="#D0D0D0"
-                BorderThickness="1"
-                CornerRadius="6"
-                Padding="12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="150" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Version"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="VersionText" Grid.Row="0" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Version" FontWeight="SemiBold" />
-                <TextBlock x:Name="VersionText" Grid.Row="0" Grid.Column="1" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Row="1" Text="Server"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ServerText" Grid.Row="1" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Server" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="ServerText" Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="2" Text="{x:Static tw:UiText.DiagLabelEndpoint}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="EndpointText" Grid.Row="2" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Endpoint" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="EndpointText" Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="3" Text="{x:Static tw:UiText.DiagLabelExtension}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ExtensionText" Grid.Row="3" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="Extension" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="ExtensionText" Grid.Row="3" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="4" Text="Discord"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="DiscordText" Grid.Row="4" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="Discord" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="DiscordText" Grid.Row="4" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="5" Text="{x:Static tw:UiText.DiagLabelTrack}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="TrackText" Grid.Row="5" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="5" Grid.Column="0" Text="Track" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="TrackText" Grid.Row="5" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="6" Text="{x:Static tw:UiText.DiagLabelProgress}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ProgressText" Grid.Row="6" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="6" Grid.Column="0" Text="{x:Static tw:UiText.DiagLabelProgress}" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="ProgressText" Grid.Row="6" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="7" Text="{x:Static tw:UiText.DiagLabelSecurity}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SecurityText" Grid.Row="7" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="7" Grid.Column="0" Text="{x:Static tw:UiText.DiagLabelSecurity}" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="SecurityText" Grid.Row="7" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="8" Text="{x:Static tw:UiText.DiagLabelSettings}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsText" Grid.Row="8" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="8" Grid.Column="0" Text="{x:Static tw:UiText.DiagLabelSettings}" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="SettingsText" Grid.Row="8" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="9" Text="Log"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="LogText" Grid.Row="9" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="9" Grid.Column="0" Text="Log" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="LogText" Grid.Row="9" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="10" Text="{x:Static tw:UiText.DiagLabelUpdateCheck}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="UpdateCheckText" Grid.Row="10" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="10" Grid.Column="0" Text="{x:Static tw:UiText.DiagLabelUpdateCheck}" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="UpdateCheckText" Grid.Row="10" Grid.Column="1" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="11" Text="{x:Static tw:UiText.DiagLabelUpdated}"
+                                   FontWeight="SemiBold" Margin="0,5,8,5" TextWrapping="Wrap" />
+                        <TextBlock x:Name="UpdatedText" Grid.Row="11" Grid.Column="1"
+                                   Margin="0,5" TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+                <TextBlock Text="{x:Static tw:UiText.DiagPrivacyHint}" FontSize="12"
+                           TextWrapping="Wrap" Margin="0,12,0,0" />
+            </StackPanel>
+        </ScrollViewer>
 
-                <TextBlock Grid.Row="11" Grid.Column="0" Text="{x:Static tw:UiText.DiagLabelUpdated}" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <TextBlock x:Name="UpdatedText" Grid.Row="11" Grid.Column="1" Margin="0,10,0,0" />
-            </Grid>
-        </Border>
-
-        <DockPanel Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
-            <TextBlock x:Name="StatusText"
-                       DockPanel.Dock="Left"
-                       VerticalAlignment="Center"
-                       Foreground="#0A7A2F" />
-            <Button Content="{x:Static tw:UiText.ButtonCopy}"
-                    Width="96"
-                    DockPanel.Dock="Right"
-                    Click="CopyButton_Click" />
-            <Button Content="{x:Static tw:UiText.DiagButtonCreateReport}"
-                    Width="122"
-                    Margin="8,0,0,0"
-                    DockPanel.Dock="Right"
-                    Click="CreateReportButton_Click" />
-            <Button Content="{x:Static tw:UiText.ButtonClose}"
-                    Width="96"
-                    Margin="8,0,0,0"
-                    DockPanel.Dock="Right"
-                    Click="CloseButton_Click" />
-        </DockPanel>
+        <ScrollViewer Grid.Row="1" MaxHeight="64" Margin="4,0" Style="{StaticResource DialogScroll}">
+            <TextBlock x:Name="StatusText" Style="{StaticResource StatusMessage}" />
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,6,0,0">
+            <Button Content="{x:Static tw:UiText.ButtonCopy}" Click="CopyButton_Click" />
+            <Button Content="{x:Static tw:UiText.DiagButtonCreateReport}" Click="CreateReportButton_Click" />
+            <Button Content="{x:Static tw:UiText.ButtonClose}" IsCancel="True" Click="CloseButton_Click" />
+        </WrapPanel>
     </Grid>
 </Window>

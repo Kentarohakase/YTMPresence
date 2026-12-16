@@ -6,13 +6,11 @@ namespace YTMPresence.TrayWpf;
 public partial class SettingsWindow : Window
 {
   private readonly AppSettings _settings;
+  internal Action<string> WriteClipboard { get; set; } = System.Windows.Clipboard.SetText;
   private readonly string _settingsPath;
 
-  private readonly string _initialDiscordClientId;
-  private readonly string _initialListenHost;
-  private readonly int _initialListenPort;
-  private readonly string _initialWebSocketPath;
-  private readonly string _initialSecurityToken;
+  private readonly SettingsChanges _original;
+  private string? _pendingToken;
 
   public event EventHandler<SettingsSavedEventArgs>? SettingsSaved;
 
@@ -23,18 +21,13 @@ public partial class SettingsWindow : Window
     _settings = settings;
     _settingsPath = settingsPath;
 
-    _initialDiscordClientId = settings.DiscordClientId;
-    _initialListenHost = settings.ListenHost;
-    _initialListenPort = settings.ListenPort;
-    _initialWebSocketPath = settings.WebSocketPath;
-    _initialSecurityToken = settings.SecurityToken;
+    _original = SettingsChanges.Capture(settings);
 
     LoadSettings();
   }
 
   private void LoadSettings()
   {
-    SecurityTokenBox.Text = _settings.SecurityToken;
     ListenHostBox.Text = _settings.ListenHost;
     ListenPortBox.Text = _settings.ListenPort.ToString();
     WebSocketPathBox.Text = _settings.WebSocketPath;
@@ -54,10 +47,10 @@ public partial class SettingsWindow : Window
   {
     try
     {
-      System.Windows.Clipboard.SetText(SecurityTokenBox.Text.Trim());
+      WriteClipboard(_settings.SecurityToken);
       SetStatus(UiText.SettingsTokenCopied, isError: false);
     }
-    catch
+    catch (System.Runtime.InteropServices.ExternalException)
     {
       SetStatus(UiText.SettingsTokenCopyFailed, isError: true);
     }
@@ -65,9 +58,19 @@ public partial class SettingsWindow : Window
 
   private void GenerateTokenButton_Click(object sender, RoutedEventArgs e)
   {
-    SecurityTokenBox.Text = SecurityTokenHelper.GenerateSecureToken();
+    _pendingToken = SecurityTokenHelper.GenerateSecureToken();
+    CopyTokenButton.IsEnabled = false;
     SetStatus(UiText.SettingsTokenGenerated, isError: false);
   }
+
+  internal void TokenRotated()
+  {
+    _pendingToken = null;
+    CopyTokenButton.IsEnabled = true;
+    StatusText.Text = "";
+  }
+
+  private void CancelButton_Click(object sender, RoutedEventArgs e) => Close();
 
   private void SaveButton_Click(object sender, RoutedEventArgs e)
   {
@@ -121,47 +124,44 @@ public partial class SettingsWindow : Window
       return;
     }
 
-    var token = SecurityTokenBox.Text.Trim();
-    if (string.IsNullOrWhiteSpace(token))
+    var changes = new SettingsChanges
     {
-      SetStatus(UiText.SettingsTokenEmpty, isError: true);
+      DiscordClientId = discordClientId,
+      ListenHost = listenHost,
+      ListenPort = listenPort,
+      WebSocketPath = webSocketPath,
+      MinDiscordUpdateSeconds = minUpdateSeconds,
+      IdleClearSeconds = idleClearSeconds,
+      PausedClearSeconds = pausedClearSeconds,
+      OnlyShowWhenPlaying = OnlyShowWhenPlayingBox.IsChecked,
+      ShowAlbumArtInDiscord = ShowAlbumArtInDiscordBox.IsChecked,
+      ShowTrackTitleInStatus = ShowTrackTitleInStatusBox.IsChecked,
+      AdBehavior = ReadAdBehavior(),
+      SecurityToken = _pendingToken
+    };
+
+    bool requiresRestart;
+    try
+    {
+      requiresRestart = SettingsStore.Update(_settingsPath, _settings, changes, _original);
+    }
+    catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+    {
+      Logger.Error($"Could not save settings ({ex.GetType().Name}).");
+      SetStatus(UiText.SettingsSaveFailed, isError: true);
       return;
     }
-
-    var selectedAdBehavior = ReadAdBehavior();
-
-    _settings.DiscordClientId = discordClientId;
-    _settings.ListenHost = listenHost;
-    _settings.ListenPort = listenPort;
-    _settings.WebSocketPath = webSocketPath;
-    _settings.MinDiscordUpdateSeconds = minUpdateSeconds;
-    _settings.IdleClearSeconds = idleClearSeconds;
-    _settings.PausedClearSeconds = pausedClearSeconds;
-    _settings.OnlyShowWhenPlaying = OnlyShowWhenPlayingBox.IsChecked == true;
-    _settings.ShowAlbumArtInDiscord = ShowAlbumArtInDiscordBox.IsChecked == true;
-    _settings.ShowTrackTitleInStatus = ShowTrackTitleInStatusBox.IsChecked == true;
-    _settings.AdBehavior = selectedAdBehavior;
-    _settings.SecurityToken = token;
-
-    SettingsStore.Save(_settingsPath, _settings);
-
-    var requiresRestart =
-        !string.Equals(_settings.DiscordClientId, _initialDiscordClientId, StringComparison.Ordinal) ||
-        !string.Equals(_settings.ListenHost, _initialListenHost, StringComparison.Ordinal) ||
-        _settings.ListenPort != _initialListenPort ||
-        !string.Equals(_settings.WebSocketPath, _initialWebSocketPath, StringComparison.Ordinal) ||
-        !string.Equals(_settings.SecurityToken, _initialSecurityToken, StringComparison.Ordinal);
 
     SettingsSaved?.Invoke(this, new SettingsSavedEventArgs(requiresRestart));
     Close();
   }
 
-  private AdBehavior ReadAdBehavior()
+  private AdBehavior? ReadAdBehavior()
   {
     var selectedValue = AdBehaviorBox.SelectedValue?.ToString();
     return Enum.TryParse<AdBehavior>(selectedValue, out var result)
         ? result
-        : AdBehavior.ShowAdvertisement;
+        : null;
   }
 
   private bool TryReadInt(System.Windows.Controls.TextBox box, string label, int min, int max, out int value)
@@ -189,6 +189,7 @@ public partial class SettingsWindow : Window
     StatusText.Foreground = isError
         ? System.Windows.Media.Brushes.Firebrick
         : System.Windows.Media.Brushes.DarkGreen;
+    StatusText.BringIntoView();
   }
 }
 

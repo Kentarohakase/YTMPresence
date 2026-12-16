@@ -8,6 +8,7 @@ namespace YTMPresence.TrayWpf;
 public partial class OnboardingWindow : Window
 {
   private readonly AppSettings _settings;
+  internal Action<string> WriteClipboard { get; set; } = System.Windows.Clipboard.SetText;
   private readonly string _settingsPath;
 
   public event EventHandler? OpenSettingsRequested;
@@ -19,14 +20,19 @@ public partial class OnboardingWindow : Window
     _settings = settings;
     _settingsPath = settingsPath;
 
-    SecurityTokenBox.Text = _settings.SecurityToken;
-    CompanionUrlBox.Text = _settings.GetWebSocketEndpoint();
+    RefreshConnection();
     VersionText.Text = UiText.AppVersion(version);
+  }
+
+  internal void RefreshConnection()
+  {
+    CompanionUrlBox.Text = _settings.GetWebSocketEndpoint();
+    StatusText.Text = "";
   }
 
   private void CopyTokenButton_Click(object sender, RoutedEventArgs e)
   {
-    CopyToClipboard(SecurityTokenBox.Text, UiText.OnboardingTokenCopied);
+    CopyToClipboard(_settings.SecurityToken, UiText.OnboardingTokenCopied);
   }
 
   private void CopyUrlButton_Click(object sender, RoutedEventArgs e)
@@ -62,16 +68,14 @@ public partial class OnboardingWindow : Window
 
   private void DoneButton_Click(object sender, RoutedEventArgs e)
   {
-    var previouslyCompleted = _settings.HasSeenOnboarding;
     try
     {
-      _settings.HasSeenOnboarding = true;
-      SettingsStore.Save(_settingsPath, _settings);
+      SettingsStore.Update(_settingsPath, _settings, new SettingsChanges { HasSeenOnboarding = true });
       Close();
     }
-    catch
+    catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
     {
-      _settings.HasSeenOnboarding = previouslyCompleted;
+      Logger.Warn($"Could not save setup completion ({ex.GetType().Name}).");
       SetStatus(UiText.OnboardingSaveFailed, isError: true);
     }
   }
@@ -85,10 +89,10 @@ public partial class OnboardingWindow : Window
   {
     try
     {
-      System.Windows.Clipboard.SetText(value);
+      WriteClipboard(value);
       SetStatus(status, isError: false);
     }
-    catch
+    catch (System.Runtime.InteropServices.ExternalException)
     {
       SetStatus(UiText.OnboardingCopyFailed, isError: true);
     }
@@ -100,5 +104,6 @@ public partial class OnboardingWindow : Window
     StatusText.Foreground = isError
         ? System.Windows.Media.Brushes.Firebrick
         : System.Windows.Media.Brushes.DarkGreen;
+    StatusText.BringIntoView();
   }
 }

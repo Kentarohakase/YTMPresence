@@ -2,7 +2,7 @@
 
 namespace YTMPresence.TrayWpf;
 
-public static class UiText
+public static partial class UiText
 {
   private static string Lang =>
       CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
@@ -85,12 +85,6 @@ public static class UiText
       es: "Error"
   );
 
-  public static string TokenRenewErrorMessage => T(
-      de: "Token konnte nicht erneuert werden.",
-      en: "The token could not be renewed.",
-      es: "No se pudo renovar el token."
-  );
-
   public static string ServerStarting => T(
       de: "Server: startet…",
       en: "Server: starting…",
@@ -122,47 +116,15 @@ public static class UiText
       es: $"Servidor: activo ({host}:{port}{path})"
   );
 
-  public static string ExtensionWaiting => T(
-      de: "Extension: wartet…",
-      en: "Extension: waiting…",
-      es: "Extensión: esperando…"
-  );
+  public static string Disconnected => T("Keine Verbindung zur Erweiterung", "Extension disconnected", "Extensión desconectada");
+  public static string ActiveSource(string source, int count) => T(
+      $"Quelle: {source} · Verbunden: {count}",
+      $"Source: {source} · Connected: {count}",
+      $"Fuente: {source} · Conexiones: {count}");
 
-  public static string ExtensionConnected(int count, string age) => T(
-      de: $"Extension: verbunden ({count}) · letzte Daten: {age}",
-      en: $"Extension: connected ({count}) · last data: {age}",
-      es: $"Extensión: conectada ({count}) · últimos datos: {age}"
-  );
-
-  public static string ExtensionDisconnected(string age) => T(
-      de: $"Extension: nicht verbunden · letzte Daten: {age}",
-      en: $"Extension: not connected · last data: {age}",
-      es: $"Extensión: no conectada · últimos datos: {age}"
-  );
-
-  public static string DiscordUnknown => T(
-      de: "Discord: unbekannt…",
-      en: "Discord: unknown…",
-      es: "Discord: desconocido…"
-  );
-
-  public static string DiscordOk(string? ageSuffix) => T(
-      de: "Discord: ok" + ageSuffix,
-      en: "Discord: ok" + ageSuffix,
-      es: "Discord: ok" + ageSuffix
-  );
-
-  public static string DiscordError(string error) => T(
-      de: $"Discord: Fehler · {error}",
-      en: $"Discord: error · {error}",
-      es: $"Discord: error · {error}"
-  );
-
-  public static string DiscordRejected(string error) => T(
-      de: $"Discord: abgelehnt · {error}",
-      en: $"Discord: rejected · {error}",
-      es: $"Discord: rechazado · {error}"
-  );
+  public static string DiscordAccepted => T("Letzte Meldung bestätigt", "Last update accepted", "Último cambio aceptado");
+  public static string DiscordDeclined => T("Meldung abgelehnt", "Update rejected", "Cambio rechazado");
+  public static string DiscordFailed => T("Verbindung fehlgeschlagen", "Connection failed", "Error de conexión");
 
   public static string DiscordNoReply => T(
       de: "Discord: keine Antwort",
@@ -176,21 +138,8 @@ public static class UiText
       es: "Discord: no iniciado"
   );
 
-  public static string TrackNone => T(
-      de: "Track: —",
-      en: "Track: —",
-      es: "Pista: —"
-  );
-
   public static string TrackInfo(bool isPlaying, string value)
-  {
-    var icon = isPlaying ? "▶" : "⏸";
-    return T(
-        de: $"Track: {icon} {value}",
-        en: $"Track: {icon} {value}",
-        es: $"Pista: {icon} {value}"
-    );
-  }
+      => $"{(isPlaying ? "▶" : "Ⅱ")} {value}";
 
   public static string SecurityNone => T(
       de: "Security: —",
@@ -216,17 +165,31 @@ public static class UiText
       es: "Activar inicio automático"
   );
 
-  public static string OnlyShowWhenPlaying => T(
-      de: "Presence nur wenn Musik läuft",
-      en: "Presence only while music plays",
-      es: "Presence solo cuando suena música"
-  );
+  public static string ShowInDiscord => T("In Discord anzeigen", "Show in Discord", "Mostrar en Discord");
+  public static string CopySongLink => T("Songlink kopieren", "Copy song link", "Copiar enlace de la canción");
+  public static string SongChanged => T(
+      "Der Song ist nicht mehr aktuell. Öffne das Menü erneut.",
+      "The track changed or expired. Open the menu again.",
+      "La canción cambió o caducó. Vuelve a abrir el menú.");
+  public static string DisplayMenu => T("Anzeige", "Display", "Visualización");
+  public static string OnlyShowWhenPlaying => T("Nur bei Wiedergabe", "Only while playing", "Solo durante la reproducción");
+  public static string SetupMenu => T("Einrichtung", "Setup", "Configuración inicial");
+  public static string MaintenanceMenu => T("Wartung", "Maintenance", "Mantenimiento");
 
-  public static string IgnoreAds => T(
-      de: "Werbung ignorieren",
-      en: "Ignore ads",
-      es: "Ignorar anuncios"
-  );
+  public static string SettingsSaveFailed => T(
+      "Speichern fehlgeschlagen. Die bisherigen Einstellungen bleiben aktiv.",
+      "Could not save your settings. Your previous settings are still active.",
+      "No se pudieron guardar los cambios. La configuración anterior sigue activa.");
+
+  public static string HiddenForSession => T(
+      "Die Anzeige ist für diese Sitzung aus. Speichern fehlgeschlagen. Nach einem Neustart kann Discord wieder den Titel anzeigen.",
+      "Sharing is off for this session. The setting could not be saved. Discord may show your music again after a restart.",
+      "La opción se desactivó para esta sesión. No se pudo guardar. Discord podría volver a mostrar tu música al reiniciar.");
+
+  public static string TokenRenewedCopyFailed => T(
+      "Der neue Token ist aktiv. Kopiere ihn erneut über das Menü Einrichtung.",
+      "The new token is active. Try copying it again from the Setup menu.",
+      "El token nuevo está activo. Vuelve a copiarlo desde Configuración inicial.");
 
   public static string CopyToken => T(
       de: "Token kopieren",
@@ -428,7 +391,7 @@ public static class UiText
 
   public static string OnboardingUrlCopied => T(de: "URL kopiert. Füge sie bei Bedarf in den erweiterten Extension-Einstellungen ein.", en: "URL copied. If needed, paste it in the extension’s advanced settings.", es: "URL copied. If needed, paste it in the extension’s advanced settings.");
 
-  public static string OnboardingCopyFailed => T(de: "Kopieren fehlgeschlagen. Markiere den Wert im Textfeld und kopiere ihn mit Strg+C.", en: "Copy failed. Select the value in the text field and press Ctrl+C.", es: "Copy failed. Select the value in the text field and press Ctrl+C.");
+  public static string OnboardingCopyFailed => T("Die Zwischenablage ist nicht verfügbar. Versuche es erneut.", "The clipboard is unavailable. Try again.", "El portapapeles no está disponible. Inténtalo de nuevo.");
 
   public static string OnboardingSaveFailed => T(de: "Der Abschluss konnte nicht gespeichert werden. Wähle erneut „Fertig“ oder schließe mit „Später“.", en: "Could not save completion. Choose “Done” again or close with “Later”.", es: "Could not save completion. Choose “Done” again or close with “Later”.");
 
@@ -458,7 +421,7 @@ public static class UiText
   public static string LabelClientId => T(de: "Client ID", en: "Client ID", es: "Client ID");
   public static string SettingsTokenCopied => T(de: "Token kopiert.", en: "Token copied.", es: "Token copied.");
   public static string SettingsTokenCopyFailed => T(de: "Token konnte nicht kopiert werden.", en: "The token could not be copied.", es: "The token could not be copied.");
-  public static string SettingsTokenGenerated => T(de: "Neuer Token erzeugt. Vergiss nicht zu speichern.", en: "New token generated. Remember to save.", es: "New token generated. Remember to save.");
+  public static string SettingsTokenGenerated => T("Speichere den neuen Token. Danach kannst du ihn im Tray unter Einrichtung kopieren.", "Save the new token, then copy it from Setup in the tray menu.", "Guarda el nuevo token y cópialo desde Configuración inicial en el menú de la bandeja.");
   public static string SettingsHostEmpty => T(de: "Host darf nicht leer sein.", en: "Host must not be empty.", es: "Host must not be empty.");
   public static string SettingsHostNotUrl => T(de: "Host darf nur Hostname oder IP enthalten, keine URL.", en: "Host may only contain a host name or IP address, not a URL.", es: "Host may only contain a host name or IP address, not a URL.");
   public static string SettingsWebSocketPathEmpty => T(de: "WebSocket-Pfad darf nicht leer sein.", en: "WebSocket path must not be empty.", es: "WebSocket path must not be empty.");

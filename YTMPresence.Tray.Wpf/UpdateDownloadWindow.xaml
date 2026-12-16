@@ -3,98 +3,55 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:tw="clr-namespace:YTMPresence.TrayWpf"
         Title="{x:Static tw:UiText.UpdateWindowTitle}"
-        Width="520"
-        Height="300"
-        MinWidth="480"
-        MinHeight="280"
+        Style="{StaticResource Dialog}"
+        Width="540" Height="350"
         WindowStartupLocation="CenterScreen">
-    <Grid Margin="18">
+    <Grid Margin="12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0"
-                   Text="{x:Static tw:UiText.UpdateHeading}"
-                   FontSize="22"
-                   FontWeight="SemiBold"
-                   Margin="0,0,0,10" />
+        <ScrollViewer Style="{StaticResource DialogScroll}">
+            <StackPanel Margin="4">
+                <TextBlock Text="{x:Static tw:UiText.UpdateHeading}" Style="{StaticResource Heading}" />
+                <TextBlock x:Name="SummaryText" TextWrapping="Wrap" Margin="0,0,0,14" />
 
-        <TextBlock x:Name="SummaryText"
-                   Grid.Row="1"
-                   TextWrapping="Wrap"
-                   Margin="0,0,0,14" />
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="120" />
+                        <ColumnDefinition Width="3*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="{x:Static tw:UiText.LabelSetupFile}" TextWrapping="Wrap" Margin="0,0,8,0" />
+                    <TextBlock x:Name="SetupFileText" Grid.Column="1" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="1" Text="{x:Static tw:UiText.LabelTarget}"
+                               TextWrapping="Wrap" Margin="0,8,8,0" />
+                    <TextBlock x:Name="TargetPathText" Grid.Row="1" Grid.Column="1"
+                               TextWrapping="Wrap" Margin="0,8,0,0" />
+                </Grid>
 
-        <Grid Grid.Row="2" Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="120" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+                <ProgressBar x:Name="DownloadProgress" Height="18" Minimum="0" Maximum="100" />
+                <TextBlock x:Name="ProgressText" Margin="0,8,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
 
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static tw:UiText.LabelSetupFile}" />
-            <TextBlock x:Name="SetupFileText"
-                       Grid.Row="0"
-                       Grid.Column="1"
-                       TextWrapping="Wrap" />
-
-            <TextBlock Grid.Row="1"
-                       Grid.Column="0"
-                       Text="{x:Static tw:UiText.LabelTarget}"
-                       Margin="0,8,0,0" />
-            <TextBlock x:Name="TargetPathText"
-                       Grid.Row="1"
-                       Grid.Column="1"
-                       Margin="0,8,0,0"
-                       TextWrapping="Wrap" />
-        </Grid>
-
-        <StackPanel Grid.Row="3">
-            <ProgressBar x:Name="DownloadProgress"
-                         Height="18"
-                         Minimum="0"
-                         Maximum="100"
-                         Value="0" />
-            <TextBlock x:Name="ProgressText"
-                       Margin="0,8,0,0"
-                       TextWrapping="Wrap" />
-            <TextBlock x:Name="StatusText"
-                       Margin="0,8,0,0"
-                       Foreground="#0a7a2f"
-                       TextWrapping="Wrap" />
-        </StackPanel>
-
-        <DockPanel Grid.Row="4" LastChildFill="False">
-            <Button x:Name="CancelButton"
-                    Content="{x:Static tw:UiText.ButtonCancel}"
-                    Width="96"
-                    Margin="8,0,0,0"
-                    DockPanel.Dock="Right"
-                    IsCancel="True"
-                    Click="CancelButton_Click" />
-            <Button x:Name="OpenReleaseButton"
-                    Content="{x:Static tw:UiText.ButtonOpenRelease}"
-                    Width="112"
-                    Margin="8,0,0,0"
-                    DockPanel.Dock="Right"
-                    Click="OpenReleaseButton_Click" />
-            <Button x:Name="DownloadOnlyButton"
-                    Content="{x:Static tw:UiText.ButtonDownloadOnly}"
-                    Width="124"
-                    Margin="8,0,0,0"
-                    DockPanel.Dock="Right"
-                    Click="DownloadOnlyButton_Click" />
-            <Button x:Name="InstallButton"
-                    Content="{x:Static tw:UiText.ButtonInstall}"
-                    Width="96"
-                    DockPanel.Dock="Right"
+        <ScrollViewer Grid.Row="1" MaxHeight="64" Margin="4,0" Style="{StaticResource DialogScroll}">
+            <TextBlock x:Name="StatusText" Style="{StaticResource StatusMessage}" />
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,6,0,0">
+            <Button x:Name="InstallButton" Content="{x:Static tw:UiText.ButtonInstall}"
                     Click="InstallButton_Click" />
-        </DockPanel>
+            <Button x:Name="DownloadOnlyButton" Content="{x:Static tw:UiText.ButtonDownloadOnly}"
+                    Click="DownloadOnlyButton_Click" />
+            <Button x:Name="OpenReleaseButton" Content="{x:Static tw:UiText.ButtonOpenRelease}"
+                    Click="OpenReleaseButton_Click" />
+            <Button x:Name="CancelButton" Content="{x:Static tw:UiText.ButtonCancel}"
+                    IsCancel="True" Click="CancelButton_Click" />
+        </WrapPanel>
     </Grid>
 </Window>

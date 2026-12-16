@@ -3,195 +3,127 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:tw="clr-namespace:YTMPresence.TrayWpf"
         Title="{x:Static tw:UiText.SettingsWindowTitle}"
-        Width="560"
-        Height="640"
-        MinWidth="520"
-        MinHeight="560"
+        Style="{StaticResource Dialog}"
+        Width="560" Height="680"
         WindowStartupLocation="CenterScreen">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="18">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0"
-                       Text="{x:Static tw:UiText.AppName}"
-                       FontSize="22"
-                       FontWeight="SemiBold"
-                       Margin="0,0,0,14" />
+        <ScrollViewer Style="{StaticResource DialogScroll}">
+            <StackPanel Margin="4">
+                <TextBlock Text="{x:Static tw:UiText.AppName}" Style="{StaticResource Heading}" />
+                <GroupBox Header="{x:Static tw:UiText.GroupConnection}" Padding="10" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" MaxWidth="160" />
+                            <ColumnDefinition Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-            <GroupBox Grid.Row="1"
-                      Header="{x:Static tw:UiText.GroupConnection}"
-                      Padding="12"
-                      Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="150" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="{x:Static tw:UiText.LabelHost}"
+                                   Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <TextBox x:Name="ListenHostBox" Grid.Row="0" Grid.Column="1" Margin="0,4"
+                                 AutomationProperties.Name="{x:Static tw:UiText.LabelHost}" />
+                        <TextBlock Grid.Row="1" Text="{x:Static tw:UiText.LabelPort}"
+                                   Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <TextBox x:Name="ListenPortBox" Grid.Row="1" Grid.Column="1" Margin="0,4"
+                                 AutomationProperties.Name="{x:Static tw:UiText.LabelPort}" />
+                        <TextBlock Grid.Row="2" Text="{x:Static tw:UiText.LabelWebSocketPath}"
+                                   Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <TextBox x:Name="WebSocketPathBox" Grid.Row="2" Grid.Column="1" Margin="0,4"
+                                 AutomationProperties.Name="{x:Static tw:UiText.LabelWebSocketPath}" />
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static tw:UiText.LabelSecurityToken}" VerticalAlignment="Center" />
-                    <DockPanel Grid.Row="0" Grid.Column="1" LastChildFill="True">
-                        <Button x:Name="CopyTokenButton"
-                                Content="{x:Static tw:UiText.ButtonCopy}"
-                                Width="86"
-                                Margin="8,0,0,0"
-                                DockPanel.Dock="Right"
-                                Click="CopyTokenButton_Click" />
-                        <Button x:Name="GenerateTokenButton"
-                                Content="{x:Static tw:UiText.ButtonNew}"
-                                Width="64"
-                                Margin="8,0,0,0"
-                                DockPanel.Dock="Right"
-                                Click="GenerateTokenButton_Click" />
-                        <TextBox x:Name="SecurityTokenBox"
-                                 IsReadOnly="True"
-                                 FontFamily="Consolas"
-                                 VerticalContentAlignment="Center" />
-                    </DockPanel>
+                        <TextBlock Grid.Row="3" Text="{x:Static tw:UiText.LabelSecurityToken}"
+                                   Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <WrapPanel Grid.Row="3" Grid.Column="1">
+                            <TextBlock x:Name="SecurityTokenBox" Text="••••••••" Margin="0,4,8,4"
+                                       AutomationProperties.Name="{x:Static tw:UiText.LabelSecurityToken}"
+                                       VerticalAlignment="Center" />
+                            <Button x:Name="CopyTokenButton" Content="{x:Static tw:UiText.ButtonCopy}"
+                                    Click="CopyTokenButton_Click" />
+                            <Button x:Name="GenerateTokenButton" Content="{x:Static tw:UiText.ButtonNew}"
+                                    Click="GenerateTokenButton_Click" />
+                        </WrapPanel>
+                    </Grid>
+                </GroupBox>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{x:Static tw:UiText.LabelHost}" Margin="0,10,0,0" VerticalAlignment="Center" />
-                    <TextBox x:Name="ListenHostBox"
-                             Grid.Row="1"
-                             Grid.Column="1"
-                             Margin="0,10,0,0"
-                             VerticalContentAlignment="Center" />
+                <GroupBox Header="{x:Static tw:UiText.GroupPresence}" Padding="10" Margin="0,0,0,12">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MaxWidth="224" />
+                                <ColumnDefinition Width="*" MinWidth="158" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{x:Static tw:UiText.LabelPort}" Margin="0,10,0,0" VerticalAlignment="Center" />
-                    <TextBox x:Name="ListenPortBox"
-                             Grid.Row="2"
-                             Grid.Column="1"
-                             Margin="0,10,0,0"
-                             VerticalContentAlignment="Center" />
+                            <TextBlock Grid.Row="0" Text="{x:Static tw:UiText.LabelDiscordUpdateInterval}"
+                                       Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBox x:Name="MinUpdateSecondsBox" Grid.Row="0" Grid.Column="1" Margin="0,4"
+                                     AutomationProperties.Name="{x:Static tw:UiText.LabelDiscordUpdateInterval}" />
+                            <TextBlock Grid.Row="1" Text="{x:Static tw:UiText.LabelIdleClearSeconds}"
+                                       Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBox x:Name="IdleClearSecondsBox" Grid.Row="1" Grid.Column="1" Margin="0,4"
+                                     AutomationProperties.Name="{x:Static tw:UiText.LabelIdleClearSeconds}" />
+                            <TextBlock Grid.Row="2" Text="{x:Static tw:UiText.LabelPausedClearSeconds}"
+                                       Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBox x:Name="PausedClearSecondsBox" Grid.Row="2" Grid.Column="1" Margin="0,4"
+                                     AutomationProperties.Name="{x:Static tw:UiText.LabelPausedClearSeconds}" />
+                            <TextBlock Grid.Row="3" Text="{x:Static tw:UiText.LabelAds}"
+                                       Margin="0,6,8,6" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <ComboBox x:Name="AdBehaviorBox" Grid.Row="3" Grid.Column="1" Margin="0,4"
+                                      AutomationProperties.Name="{x:Static tw:UiText.LabelAds}"
+                                      SelectedValuePath="Tag">
+                                <ComboBoxItem Content="{x:Static tw:UiText.AdShowAdvertisement}" Tag="ShowAdvertisement" />
+                                <ComboBoxItem Content="{x:Static tw:UiText.AdIgnore}" Tag="Ignore" />
+                                <ComboBoxItem Content="{x:Static tw:UiText.AdClear}" Tag="Clear" />
+                            </ComboBox>
+                        </Grid>
+                        <CheckBox x:Name="OnlyShowWhenPlayingBox"
+                                  Content="{x:Static tw:UiText.SettingsOnlyShowWhenPlaying}" Margin="0,8,0,0" />
+                        <CheckBox x:Name="ShowAlbumArtInDiscordBox"
+                                  ToolTip="{x:Static tw:UiText.SettingsShowAlbumArtInDiscordHint}"
+                                  Content="{x:Static tw:UiText.SettingsShowAlbumArtInDiscord}" Margin="0,8,0,0" />
+                        <CheckBox x:Name="ShowTrackTitleInStatusBox"
+                                  ToolTip="{x:Static tw:UiText.SettingsShowTrackTitleInStatusHint}"
+                                  Content="{x:Static tw:UiText.SettingsShowTrackTitleInStatus}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </GroupBox>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{x:Static tw:UiText.LabelWebSocketPath}" Margin="0,10,0,0" VerticalAlignment="Center" />
-                    <TextBox x:Name="WebSocketPathBox"
-                             Grid.Row="3"
-                             Grid.Column="1"
-                             Margin="0,10,0,0"
-                             VerticalContentAlignment="Center" />
-                </Grid>
-            </GroupBox>
+                <GroupBox Header="{x:Static tw:UiText.GroupDiscord}" Padding="10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" MaxWidth="160" />
+                            <ColumnDefinition Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Static tw:UiText.LabelClientId}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Margin="0,0,8,0" />
+                        <TextBox x:Name="DiscordClientIdBox" Grid.Column="1" FontFamily="Consolas"
+                                 AutomationProperties.Name="{x:Static tw:UiText.LabelClientId}" />
+                    </Grid>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
 
-            <GroupBox Grid.Row="2"
-                      Header="{x:Static tw:UiText.GroupPresence}"
-                      Padding="12"
-                      Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="220" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static tw:UiText.LabelDiscordUpdateInterval}" VerticalAlignment="Center" />
-                    <TextBox x:Name="MinUpdateSecondsBox"
-                             Grid.Row="0"
-                             Grid.Column="1"
-                             VerticalContentAlignment="Center" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{x:Static tw:UiText.LabelIdleClearSeconds}" Margin="0,10,0,0" VerticalAlignment="Center" />
-                    <TextBox x:Name="IdleClearSecondsBox"
-                             Grid.Row="1"
-                             Grid.Column="1"
-                             Margin="0,10,0,0"
-                             VerticalContentAlignment="Center" />
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{x:Static tw:UiText.LabelPausedClearSeconds}" Margin="0,10,0,0" VerticalAlignment="Center" />
-                    <TextBox x:Name="PausedClearSecondsBox"
-                             Grid.Row="2"
-                             Grid.Column="1"
-                             Margin="0,10,0,0"
-                             VerticalContentAlignment="Center" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{x:Static tw:UiText.LabelAds}" Margin="0,10,0,0" VerticalAlignment="Center" />
-                    <ComboBox x:Name="AdBehaviorBox"
-                              Grid.Row="3"
-                              Grid.Column="1"
-                              Margin="0,10,0,0"
-                              SelectedValuePath="Tag">
-                        <ComboBoxItem Content="{x:Static tw:UiText.AdShowAdvertisement}" Tag="ShowAdvertisement" />
-                        <ComboBoxItem Content="{x:Static tw:UiText.AdIgnore}" Tag="Ignore" />
-                        <ComboBoxItem Content="{x:Static tw:UiText.AdClear}" Tag="Clear" />
-                    </ComboBox>
-
-                    <CheckBox x:Name="OnlyShowWhenPlayingBox"
-                              Grid.Row="4"
-                              Grid.Column="0"
-                              Grid.ColumnSpan="2"
-                              Content="{x:Static tw:UiText.SettingsOnlyShowWhenPlaying}"
-                              Margin="0,12,0,0" />
-
-                    <CheckBox x:Name="ShowAlbumArtInDiscordBox"
-                              Grid.Row="5"
-                              Grid.Column="0"
-                              Grid.ColumnSpan="2"
-                              Content="{x:Static tw:UiText.SettingsShowAlbumArtInDiscord}"
-                              ToolTip="{x:Static tw:UiText.SettingsShowAlbumArtInDiscordHint}"
-                              Margin="0,8,0,0" />
-
-                    <CheckBox x:Name="ShowTrackTitleInStatusBox"
-                              Grid.Row="6"
-                              Grid.Column="0"
-                              Grid.ColumnSpan="2"
-                              Content="{x:Static tw:UiText.SettingsShowTrackTitleInStatus}"
-                              ToolTip="{x:Static tw:UiText.SettingsShowTrackTitleInStatusHint}"
-                              Margin="0,8,0,0" />
-                </Grid>
-            </GroupBox>
-
-            <GroupBox Grid.Row="3"
-                      Header="{x:Static tw:UiText.GroupDiscord}"
-                      Padding="12"
-                      Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="150" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock Grid.Column="0" Text="{x:Static tw:UiText.LabelClientId}" VerticalAlignment="Center" />
-                    <TextBox x:Name="DiscordClientIdBox"
-                             Grid.Column="1"
-                             FontFamily="Consolas"
-                             VerticalContentAlignment="Center" />
-                </Grid>
-            </GroupBox>
-
-            <DockPanel Grid.Row="4" LastChildFill="False">
-                <TextBlock x:Name="StatusText"
-                           DockPanel.Dock="Left"
-                           VerticalAlignment="Center"
-                           Foreground="#0a7a2f" />
-                <Button Content="{x:Static tw:UiText.ButtonCancel}"
-                        Width="96"
-                        Margin="8,0,0,0"
-                        DockPanel.Dock="Right"
-                        IsCancel="True" />
-                <Button Content="{x:Static tw:UiText.ButtonSave}"
-                        Width="96"
-                        DockPanel.Dock="Right"
-                        IsDefault="True"
-                        Click="SaveButton_Click" />
-            </DockPanel>
-        </Grid>
-    </ScrollViewer>
+        <ScrollViewer Grid.Row="1" MaxHeight="64" Margin="4,0" Style="{StaticResource DialogScroll}">
+            <TextBlock x:Name="StatusText" Style="{StaticResource StatusMessage}" />
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,6,0,0">
+            <Button Content="{x:Static tw:UiText.ButtonSave}" IsDefault="True" Click="SaveButton_Click" />
+            <Button Content="{x:Static tw:UiText.ButtonCancel}" IsCancel="True" Click="CancelButton_Click" />
+        </WrapPanel>
+    </Grid>
 </Window>

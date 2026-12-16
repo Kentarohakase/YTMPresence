@@ -1,9 +1,7 @@
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Reflection;
-using System.Text;
-using System.Text.Json;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -13,14 +11,10 @@ namespace YTMPresence.TrayWpf;
 
 public partial class DiagnosticsWindow : Window
 {
-  private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-
   private readonly Func<CompanionStatus?> _getStatus;
   private readonly AppSettings _settings;
   private readonly string _settingsPath;
   private readonly DispatcherTimer _timer;
-
-  private string _lastReport = "";
 
   public DiagnosticsWindow(Func<CompanionStatus?> getStatus, AppSettings settings, string settingsPath)
   {
@@ -48,9 +42,9 @@ public partial class DiagnosticsWindow : Window
     var logPath = Logger.GetCurrentLogFilePath();
 
     VersionText.Text = version;
-    EndpointText.Text = endpoint;
-    SettingsText.Text = _settingsPath;
-    LogText.Text = logPath;
+    EndpointText.Text = WithoutToken(endpoint);
+    SettingsText.Text = WithoutToken(_settingsPath);
+    LogText.Text = WithoutToken(logPath);
     UpdatedText.Text = DateTime.Now.ToString("HH:mm:ss");
     UpdateCheckText.Text = DescribeUpdateCheck(
         _settings.LastSuccessfulUpdateCheckUtc, _settings.CheckForUpdatesOnStartup);
@@ -59,77 +53,61 @@ public partial class DiagnosticsWindow : Window
     {
       ServerText.Text = UiText.DiagNoServerData;
       ExtensionText.Text = UiText.DiagUnknown;
-      DiscordText.Text = UiText.DiagUnknown;
+      DiscordText.Text = _settings.ShowInDiscord ? UiText.DiagUnknown : UiText.Hidden;
       TrackText.Text = UiText.DiagNoTrack;
       ProgressText.Text = "--";
       SecurityText.Text = UiText.DiagUnknown;
-      _lastReport = BuildReport(null, version, endpoint, logPath);
       return;
     }
 
     ServerText.Text = status.IsRunning ? UiText.DiagServerRunning : UiText.DiagServerStopped;
-    ExtensionText.Text = status.ConnectedClients > 0
-        ? UiText.DiagExtensionConnected(status.ConnectedClients, AgeText(status.LastMessageUtc)) +
-          (status.SelectedSource is { } source ? UiText.DiagSelectedSource(source, status.SelectedExtensionVersion) : "")
-        : UiText.DiagExtensionDisconnected(AgeText(status.LastMessageUtc));
-
-    DiscordText.Text = status switch
+    ExtensionText.Text = WithoutToken(status switch
     {
-      { DiscordOk: true } => UiText.DiagDiscordOk(AgeText(status.LastDiscordOkUtc)),
+      { ConnectedClients: 0 } => UiText.DiagExtensionDisconnected(AgeText(status.LastMessageUtc)),
+      { HasCurrentTrack: false, ConnectedClients: > 1 } => $"{UiText.ConnectedWaiting} ({status.ConnectedClients})",
+      { HasCurrentTrack: false } => UiText.ConnectedWaiting,
+      _ => UiText.DiagExtensionConnected(status.ConnectedClients, AgeText(status.LastMessageUtc)) +
+           (status.SelectedSource is { } source ? UiText.DiagSelectedSource(source, status.SelectedExtensionVersion) : "")
+    });
+
+    var reply = status switch
+    {
       { DiscordNotRunning: true } => UiText.DiagDiscordNotRunning,
-      { LastDiscordOutcome: DiscordCommandOutcome.Rejected } => UiText.DiagDiscordRejected(status.LastDiscordError ?? "unknown"),
+      { LastDiscordOutcome: DiscordCommandOutcome.Rejected } => UiText.DiagDiscordRejected(WithoutToken(status.LastDiscordError ?? UiText.DiagUnknown)),
       { LastDiscordOutcome: DiscordCommandOutcome.NoReply } => UiText.DiagDiscordNoReply,
-      _ => UiText.DiagDiscordError(status.LastDiscordError ?? "unknown")
+      { DiscordOk: true, LastDiscordWasClear: true } => UiText.ClearConfirmed,
+      { DiscordOk: true } => UiText.DiagDiscordOk(AgeText(status.LastDiscordOkUtc)),
+      { LastDiscordError: { } error } => UiText.DiagDiscordError(WithoutToken(error)),
+      _ => UiText.NoDiscordResponse
     };
+    if (status.DiscordClearPending)
+      reply = $"{UiText.ClearPending} · {reply}";
+    DiscordText.Text = _settings.ShowInDiscord ? reply : $"{UiText.Hidden} · {reply}";
 
-    TrackText.Text = string.IsNullOrWhiteSpace(status.LastTitle)
-        ? UiText.DiagNoTrack
-        : $"{status.LastTitle} - {status.LastArtist ?? "YouTube Music"}";
-
-    ProgressText.Text = FormatProgress(status.LastPositionSeconds, status.LastDurationSeconds, status.LastIsPlaying);
+    TrackText.Text = status switch
+    {
+      { HasCurrentTrack: false } => UiText.DiagNoTrack,
+      { IsAd: true } => UiText.Advertisement,
+      _ when string.IsNullOrWhiteSpace(status.LastTitle) => UiText.DiagNoTrack,
+      _ => WithoutToken($"{status.LastTitle} - {status.LastArtist ?? "YouTube Music"}")
+    };
+    ProgressText.Text = status.HasCurrentTrack && !status.IsAd
+        ? FormatProgress(status.LastPositionSeconds, status.LastDurationSeconds, status.LastIsPlaying)
+        : "--";
     SecurityText.Text = status.UnauthorizedMessages > 0
         ? UiText.DiagInvalidTokens(status.UnauthorizedMessages, AgeText(status.LastUnauthorizedUtc))
         : UiText.DiagSecurityOk;
-
-    _lastReport = BuildReport(status, version, endpoint, logPath);
   }
 
-  private string BuildReport(CompanionStatus? status, string version, string endpoint, string logPath)
-  {
-    var sb = new StringBuilder();
-    sb.AppendLine("YTMPresence diagnostics");
-    sb.AppendLine($"Version: {version}");
-    sb.AppendLine($"Endpoint: {endpoint}");
-    sb.AppendLine($"Settings: {_settingsPath}");
-    sb.AppendLine($"Log: {logPath}");
-    sb.AppendLine($"Update check on startup: {_settings.CheckForUpdatesOnStartup}");
-    sb.AppendLine($"Last successful update check: {_settings.LastSuccessfulUpdateCheckUtc?.ToString("O") ?? "never"}");
+  private string WithoutToken(string value) => string.IsNullOrEmpty(_settings.SecurityToken)
+      ? value
+      : value.Replace(_settings.SecurityToken, "<redacted>", StringComparison.Ordinal);
 
-    if (status is null)
-    {
-      sb.AppendLine("Status: no server data");
-      return sb.ToString();
-    }
-
-    sb.AppendLine($"Server: {(status.IsRunning ? "running" : "stopped")}");
-    sb.AppendLine($"Extension clients: {status.ConnectedClients}");
-    sb.AppendLine($"Selected source: {status.SelectedSource ?? "none"}");
-    sb.AppendLine($"Selected extension version: {status.SelectedExtensionVersion ?? "not reported"}");
-    sb.AppendLine($"Last message: {status.LastMessageUtc?.ToString("O") ?? "never"}");
-    sb.AppendLine($"Discord OK: {status.DiscordOk}");
-    sb.AppendLine($"Discord error: {status.LastDiscordError ?? ""}");
-    sb.AppendLine($"Discord last reply: {status.LastDiscordOutcome?.ToString() ?? "none"}");
-    sb.AppendLine($"Track: {status.LastTitle ?? ""} - {status.LastArtist ?? ""}");
-    sb.AppendLine($"Playing: {status.LastIsPlaying?.ToString() ?? ""}");
-    sb.AppendLine($"Progress: {FormatProgress(status.LastPositionSeconds, status.LastDurationSeconds, status.LastIsPlaying)}");
-    sb.AppendLine($"Unauthorized: {status.UnauthorizedMessages}");
-    sb.AppendLine($"Last unauthorized: {status.LastUnauthorizedUtc?.ToString("O") ?? "never"}");
-    return sb.ToString();
-  }
+  private DiagnosticReport CaptureReport() => DiagnosticReport.Capture(_getStatus(), _settings, DateTimeOffset.UtcNow);
 
   private static string FormatProgress(double? position, double? duration, bool? isPlaying)
   {
-    var state = isPlaying == true ? "laeuft" : "pausiert";
+    var state = isPlaying == true ? UiText.DiagPlaying : UiText.DiagPaused;
     if (duration is not double d || d <= 0)
       return $"{FormatTime(position ?? 0)} / --:-- ({state})";
 
@@ -138,7 +116,7 @@ public partial class DiagnosticsWindow : Window
 
   private static string FormatTime(double seconds)
   {
-    if (!double.IsFinite(seconds) || seconds < 0)
+    if (!double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
       seconds = 0;
 
     var ts = TimeSpan.FromSeconds(seconds);
@@ -193,12 +171,12 @@ public partial class DiagnosticsWindow : Window
   {
     try
     {
-      System.Windows.Clipboard.SetText(_lastReport);
-      StatusText.Text = UiText.DiagCopied;
+      System.Windows.Clipboard.SetText(CaptureReport().Text);
+      SetStatus(UiText.DiagCopied);
     }
-    catch
+    catch (ExternalException)
     {
-      StatusText.Text = UiText.DiagCopyFailed;
+      SetStatus(UiText.DiagCopyFailed, isError: true);
     }
   }
 
@@ -206,103 +184,27 @@ public partial class DiagnosticsWindow : Window
   {
     try
     {
-      UpdateStatus();
-      var reportPath = CreateDiagnosticPackage();
-      StatusText.Text = UiText.DiagReportCreated(reportPath);
-      OpenPath(Path.GetDirectoryName(reportPath) ?? reportPath);
+      var logDirectory = Logger.GetLogDirectoryPath();
+      var appDataDirectory = Directory.GetParent(logDirectory)?.FullName ?? logDirectory;
+      var directory = Path.Combine(appDataDirectory, "diagnostics");
+      var path = CaptureReport().SaveZip(directory);
+      SetStatus(UiText.DiagReportCreated(path));
+      OpenPath(directory);
     }
     catch (Exception ex)
     {
-      Logger.Error(ex, "Error creating diagnostic package.");
-      StatusText.Text = UiText.DiagReportFailed(ex.Message);
+      Logger.Error($"Error creating diagnostic package ({ex.GetType().Name}).");
+      SetStatus(UiText.DiagReportFailed(ex.Message), isError: true);
     }
   }
 
-  private string CreateDiagnosticPackage()
+  private void SetStatus(string text, bool isError = false)
   {
-    var logDirectory = Logger.GetLogDirectoryPath();
-    var appDataDirectory = Directory.GetParent(logDirectory)?.FullName ?? logDirectory;
-    var diagnosticsDirectory = Path.Combine(appDataDirectory, "diagnostics");
-    Directory.CreateDirectory(diagnosticsDirectory);
-
-    var reportPath = Path.Combine(
-        diagnosticsDirectory,
-        $"YTMPresence-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
-
-    if (File.Exists(reportPath))
-      File.Delete(reportPath);
-
-    using var archive = ZipFile.Open(reportPath, ZipArchiveMode.Create);
-
-    AddTextEntry(archive, "diagnostics.txt", _lastReport);
-    AddTextEntry(archive, "environment.txt", BuildEnvironmentReport());
-    AddTextEntry(archive, "settings.redacted.json", JsonSerializer.Serialize(BuildRedactedSettings(), JsonOptions));
-
-    var status = _getStatus();
-    if (status is not null)
-      AddTextEntry(archive, "status.json", JsonSerializer.Serialize(status, JsonOptions));
-
-    foreach (var logPath in Directory.GetFiles(logDirectory, "app*.log").OrderBy(Path.GetFileName))
-      AddFileEntry(archive, logPath, $"logs/{Path.GetFileName(logPath)}");
-
-    Logger.Info($"Diagnostic package created: {reportPath}");
-    return reportPath;
-  }
-
-  private object BuildRedactedSettings() => new
-  {
-    _settings.DiscordClientId,
-    _settings.ListenHost,
-    _settings.ListenPort,
-    _settings.WebSocketPath,
-    _settings.MinDiscordUpdateSeconds,
-    _settings.IdleClearSeconds,
-    _settings.PausedClearSeconds,
-    _settings.OnlyShowWhenPlaying,
-    _settings.ShowAlbumArtInDiscord,
-    _settings.ShowTrackTitleInStatus,
-    _settings.AdBehavior,
-    _settings.Assets,
-    _settings.CheckForUpdatesOnStartup,
-    _settings.UpdateApiUrl,
-    _settings.HasSeenOnboarding,
-    SecurityToken = "<redacted>",
-    SecurityTokenLength = _settings.SecurityToken?.Length ?? 0
-  };
-
-  private static string BuildEnvironmentReport()
-  {
-    var assembly = Assembly.GetExecutingAssembly();
-    var sb = new StringBuilder();
-    sb.AppendLine("YTMPresence Environment");
-    sb.AppendLine($"Generated local: {DateTimeOffset.Now:O}");
-    sb.AppendLine($"Generated UTC: {DateTimeOffset.UtcNow:O}");
-    sb.AppendLine($"App version: {GetAppVersion()}");
-    sb.AppendLine($"Assembly: {assembly.FullName}");
-    sb.AppendLine($"Process path: {Environment.ProcessPath ?? ""}");
-    sb.AppendLine($"OS: {Environment.OSVersion}");
-    sb.AppendLine($".NET: {Environment.Version}");
-    sb.AppendLine($"64-bit process: {Environment.Is64BitProcess}");
-    sb.AppendLine($"Machine name: {Environment.MachineName}");
-    sb.AppendLine($"User interactive: {Environment.UserInteractive}");
-    return sb.ToString();
-  }
-
-  private static void AddTextEntry(ZipArchive archive, string entryName, string content)
-  {
-    var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
-    using var stream = entry.Open();
-    using var writer = new StreamWriter(stream, Encoding.UTF8);
-    writer.Write(content);
-  }
-
-  private static void AddFileEntry(ZipArchive archive, string sourcePath, string entryName)
-  {
-    var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
-
-    using var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-    using var destination = entry.Open();
-    source.CopyTo(destination);
+    StatusText.Text = WithoutToken(text);
+    StatusText.Foreground = isError
+        ? System.Windows.Media.Brushes.Firebrick
+        : System.Windows.Media.Brushes.DarkGreen;
+    StatusText.BringIntoView();
   }
 
   private static void OpenPath(string path)
@@ -317,7 +219,7 @@ public partial class DiagnosticsWindow : Window
     }
     catch (Exception ex)
     {
-      Logger.Error(ex, $"Error opening path: {path}");
+      Logger.Error($"Error opening the diagnostics folder ({ex.GetType().Name}).");
     }
   }
 

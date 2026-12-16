@@ -2,6 +2,7 @@ using Microsoft.Win32;
 
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Reflection;
 using System.Security.Principal;
 using System.Threading;
@@ -40,7 +41,10 @@ public partial class App : System.Windows.Application
 
   private ToolStripMenuItem? _autostartItem;
   private ToolStripMenuItem? _onlyShowWhenPlayingItem;
-  private ToolStripMenuItem? _ignoreAdsItem;
+  private readonly Dictionary<AdBehavior, ToolStripMenuItem> _adItems = new();
+  private ToolStripMenuItem? _showInDiscordItem;
+  private ToolStripMenuItem? _copySongItem;
+  private CompanionStatus? _displayedTrack;
   private ToolStripMenuItem? _checkUpdatesItem;
   private ToolStripMenuItem? _openLatestReleaseItem;
   private SettingsWindow? _settingsWindow;
@@ -49,7 +53,7 @@ public partial class App : System.Windows.Application
   private Task _updateCleanupTask = Task.CompletedTask;
   private DiagnosticsWindow? _diagnosticsWindow;
 
-  private readonly string _settingsPath = SettingsStore.GetDefaultSettingsPath();
+  private string _settingsPath = "";
   private AppSettings _settings = new();
   private CompanionServer? _server;
 
@@ -97,8 +101,7 @@ public partial class App : System.Windows.Application
 
     try
     {
-      _settings = SettingsStore.LoadOrCreateDefault(_settingsPath);
-      SettingsStore.Save(_settingsPath, _settings);
+      LoadSettings(SettingsStore.GetDefaultSettingsPath());
 
       // Verwaiste Update-Verzeichnisse früherer Läufe altersbasiert entfernen.
       _ = Task.Run(() => TemporaryUpdateWorkspace.TryCleanupStale());
@@ -143,7 +146,8 @@ public partial class App : System.Windows.Application
     _isExiting = true;
 
     try { _statusTimer?.Stop(); } catch { }
-    try { _trayIcon?.Dispose(); } catch { }
+    _trayIcon?.ContextMenuStrip?.Dispose();
+    _trayIcon?.Dispose();
 
     if (_updateDownloadWindow is not null)
       await _updateDownloadWindow.CancelAndCleanupAsync();
@@ -291,33 +295,73 @@ public partial class App : System.Windows.Application
     }
   }
 
+  internal void LoadSettings(string path)
+  {
+    _settings = SettingsStore.LoadOrCreateDefault(path);
+    _settingsPath = path;
+  }
+
   private void CreateTray()
   {
-    _serverStatusItem = new ToolStripMenuItem(UiText.ServerStarting) { Enabled = false };
-    _extensionStatusItem = new ToolStripMenuItem(UiText.ExtensionWaiting) { Enabled = false };
-    _discordStatusItem = new ToolStripMenuItem(UiText.DiscordUnknown) { Enabled = false };
+    _trayIcon = new NotifyIcon
+    {
+      Visible = true,
+      Text = $"{UiText.AppName} {DisplayVersion()}",
+      Icon = LoadTrayIcon() ?? System.Drawing.SystemIcons.Application
+    };
+    _trayIcon.BalloonTipClicked += (_, __) =>
+    {
+      var action = _notificationClickAction;
+      _notificationClickAction = null;
+      action?.Invoke();
+    };
 
-    _lastTrackItem = new ToolStripMenuItem(UiText.TrackNone) { Enabled = false };
+    _trayIcon.ContextMenuStrip = CreateTrayMenu(IsAutoStartEnabled());
+  }
+
+  internal ContextMenuStrip CreateTrayMenu(bool autostartEnabled)
+  {
+    _serverStatusItem = new ToolStripMenuItem(UiText.ServerStarting) { Enabled = false };
+    _extensionStatusItem = new ToolStripMenuItem(UiText.Disconnected) { Enabled = false };
+    _discordStatusItem = new ToolStripMenuItem(UiText.NoDiscordResponse) { Enabled = false };
+    _lastTrackItem = new ToolStripMenuItem(UiText.DiagNoTrack) { Enabled = false };
     _securityItem = new ToolStripMenuItem(UiText.SecurityNone) { Enabled = false };
 
-    _onlyShowWhenPlayingItem = new ToolStripMenuItem(UiText.OnlyShowWhenPlaying)
-    {
-      CheckOnClick = true,
-      Checked = _settings.OnlyShowWhenPlaying
-    };
-    _onlyShowWhenPlayingItem.Click += (_, __) => SavePresenceOptions();
+    _adItems.Clear();
+    _showInDiscordItem = new ToolStripMenuItem(UiText.ShowInDiscord);
+    _showInDiscordItem.Click += async (_, _) =>
+        await ChangePresenceAsync(new SettingsChanges { ShowInDiscord = !_settings.ShowInDiscord });
+    _copySongItem = new ToolStripMenuItem(UiText.CopySongLink) { Enabled = false };
+    _copySongItem.Click += (_, _) => CopySongLink();
 
-    _ignoreAdsItem = new ToolStripMenuItem(UiText.IgnoreAds)
+    var display = new ToolStripMenuItem(UiText.DisplayMenu);
+    _onlyShowWhenPlayingItem = new ToolStripMenuItem(UiText.OnlyShowWhenPlaying);
+    _onlyShowWhenPlayingItem.Click += async (_, _) =>
+        await ChangePresenceAsync(new SettingsChanges { OnlyShowWhenPlaying = !_settings.OnlyShowWhenPlaying });
+    display.DropDownItems.Add(_onlyShowWhenPlayingItem);
+    display.DropDownItems.Add(new ToolStripSeparator());
+    display.DropDownItems.Add(new ToolStripMenuItem(UiText.LabelAds) { Enabled = false });
+    AddAdOption(AdBehavior.ShowAdvertisement, UiText.AdShowAdvertisement);
+    AddAdOption(AdBehavior.Ignore, UiText.AdIgnore);
+    AddAdOption(AdBehavior.Clear, UiText.AdClear);
+    SyncPresenceMenuItems();
+
+    void AddAdOption(AdBehavior behavior, string label)
     {
-      CheckOnClick = true,
-      Checked = _settings.AdBehavior == AdBehavior.Ignore
-    };
-    _ignoreAdsItem.Click += (_, __) => SavePresenceOptions();
+      var item = new ToolStripMenuItem(label);
+      item.Click += async (_, _) =>
+      {
+        if (_settings.AdBehavior != behavior)
+          await ChangePresenceAsync(new SettingsChanges { AdBehavior = behavior });
+      };
+      _adItems[behavior] = item;
+      display.DropDownItems.Add(item);
+    }
 
     _autostartItem = new ToolStripMenuItem(UiText.AutostartEnable)
     {
       CheckOnClick = true,
-      Checked = IsAutoStartEnabled()
+      Checked = autostartEnabled
     };
     _autostartItem.Click += (_, __) =>
     {
@@ -334,7 +378,7 @@ public partial class App : System.Windows.Application
     };
 
     var copyTokenItem = new ToolStripMenuItem(UiText.CopyToken);
-    copyTokenItem.Click += (_, __) => CopyTokenToClipboard(showBalloon: true);
+    copyTokenItem.Click += (_, __) => CopyTokenToClipboard(renewed: false);
 
     var rotateTokenItem = new ToolStripMenuItem(UiText.GenerateNewToken);
     rotateTokenItem.Click += (_, __) => RotateToken();
@@ -366,47 +410,25 @@ public partial class App : System.Windows.Application
     var exitItem = new ToolStripMenuItem(UiText.Exit);
     exitItem.Click += (_, __) => Shutdown();
 
-    _trayIcon = new NotifyIcon
+    var setup = new ToolStripMenuItem(UiText.SetupMenu);
+    setup.DropDownItems.AddRange(new ToolStripItem[] { onboardingItem, _autostartItem, copyTokenItem });
+    var maintenance = new ToolStripMenuItem(UiText.MaintenanceMenu);
+    maintenance.DropDownItems.AddRange(new ToolStripItem[]
     {
-      Visible = true,
-      Text = $"{UiText.AppName} {GetAppVersion()}",
-      Icon = LoadTrayIcon() ?? System.Drawing.SystemIcons.Application
-    };
-    _trayIcon.BalloonTipClicked += (_, __) =>
-    {
-      var action = _notificationClickAction;
-      _notificationClickAction = null;
-      action?.Invoke();
-    };
+      _serverStatusItem, _securityItem, new ToolStripSeparator(),
+      openLogItem, openLogFolderItem, new ToolStripSeparator(), rotateTokenItem
+    });
 
-    var versionItem = new ToolStripMenuItem(UiText.AppVersion(GetAppVersion())) { Enabled = false };
-
+    var versionItem = new ToolStripMenuItem(UiText.AppVersion(DisplayVersion())) { Enabled = false };
     var menu = new ContextMenuStrip();
-    menu.Items.Add(versionItem);
-    menu.Items.Add(new ToolStripSeparator());
-    menu.Items.Add(_serverStatusItem);
-    menu.Items.Add(_extensionStatusItem);
-    menu.Items.Add(_discordStatusItem);
-    menu.Items.Add(new ToolStripSeparator());
-    menu.Items.Add(_lastTrackItem);
-    menu.Items.Add(_securityItem);
-    menu.Items.Add(new ToolStripSeparator());
-    menu.Items.Add(_onlyShowWhenPlayingItem);
-    menu.Items.Add(_ignoreAdsItem);
-    menu.Items.Add(new ToolStripSeparator());
-    menu.Items.Add(_autostartItem);
-    menu.Items.Add(diagnosticsItem);
-    menu.Items.Add(settingsItem);
-    menu.Items.Add(onboardingItem);
-    menu.Items.Add(_checkUpdatesItem);
-    menu.Items.Add(_openLatestReleaseItem);
-    menu.Items.Add(copyTokenItem);
-    menu.Items.Add(rotateTokenItem);
-    menu.Items.Add(openYtmItem);
-    menu.Items.Add(openLogItem);
-    menu.Items.Add(openLogFolderItem);
-    menu.Items.Add(new ToolStripSeparator());
-    menu.Items.Add(exitItem);
+    menu.Items.AddRange(new ToolStripItem[]
+    {
+      _extensionStatusItem, _lastTrackItem, _discordStatusItem, new ToolStripSeparator(),
+      _showInDiscordItem, _copySongItem, openYtmItem, display, new ToolStripSeparator(),
+      settingsItem, diagnosticsItem, setup, maintenance, new ToolStripSeparator(),
+      versionItem, _checkUpdatesItem, _openLatestReleaseItem, new ToolStripSeparator(), exitItem
+    });
+    menu.Opening += (_, _) => UpdateTrayStatus();
 
     // Ein Klick auf einen Eintrag schließt das Menü sonst sofort. Bei der
     // Update-Suche bleibt es offen: Der Eintrag zeigt den Fortschritt, und ein
@@ -426,7 +448,7 @@ public partial class App : System.Windows.Application
       clickedItem = null;
     };
 
-    _trayIcon.ContextMenuStrip = menu;
+    return menu;
   }
 
   /// <summary>
@@ -491,10 +513,22 @@ public partial class App : System.Windows.Application
 
   private void UpdateTrayStatus()
   {
-    if (_server is null)
-      return;
+    if (_isExiting) return;
+    UpdateTrayStatus(_server?.GetStatusSnapshot());
+  }
 
-    var status = _server.GetStatusSnapshot();
+  internal void UpdateTrayStatus(CompanionStatus? status)
+  {
+    _displayedTrack = status;
+    _copySongItem!.Enabled = status?.SongLink is not null;
+    if (status is null)
+    {
+      _serverStatusItem!.Text = _extensionStatusItem!.Text = UiText.ServerStarting;
+      _lastTrackItem!.Text = UiText.DiagNoTrack;
+      _discordStatusItem!.Text = _settings.ShowInDiscord ? UiText.NoDiscordResponse : UiText.Hidden;
+      _securityItem!.Text = UiText.SecurityNone;
+      return;
+    }
 
     _serverStatusItem!.Text = status.IsRunning
         ? UiText.ServerRunning(_settings.ListenHost, _settings.ListenPort, _settings.WebSocketPath)
@@ -502,96 +536,136 @@ public partial class App : System.Windows.Application
             ? UiText.ServerPortInUse(_settings.ListenPort)
             : UiText.ServerStopped;
 
-    var clientCount = status.ConnectedClients;
-    var lastMsgAge = status.LastMessageUtc is null
-        ? UiText.JustNow
-        : AgeText(DateTimeOffset.UtcNow - status.LastMessageUtc.Value);
+    _extensionStatusItem!.Text = !status.IsRunning ? _serverStatusItem.Text
+        : status.ConnectedClients == 0 ? UiText.Disconnected
+        : status.SelectedSource is { } source && status.HasCurrentTrack
+            ? UiText.ActiveSource(source, status.ConnectedClients)
+            : UiText.ConnectedWaiting;
 
-    _extensionStatusItem!.Text = clientCount > 0
-        ? UiText.ExtensionConnected(clientCount, lastMsgAge)
-        : UiText.ExtensionDisconnected(lastMsgAge);
+    _lastTrackItem!.Text = !status.HasCurrentTrack ? UiText.DiagNoTrack
+        : status.IsAd ? UiText.Advertisement
+        : TrackLabel(status);
+    _discordStatusItem!.Text = DiscordLabel(status);
 
-    if (status.DiscordOk)
-    {
-      var okAge = status.LastDiscordOkUtc is null
-          ? ""
-          : " · " + AgeText(DateTimeOffset.UtcNow - status.LastDiscordOkUtc.Value);
-
-      _discordStatusItem!.Text = UiText.DiscordOk(okAge);
-    }
-    else if (status.DiscordNotRunning)
-    {
-      _discordStatusItem!.Text = UiText.DiscordNotRunning;
-    }
-    else if (status.LastDiscordOutcome == DiscordCommandOutcome.NoReply)
-    {
-      _discordStatusItem!.Text = UiText.DiscordNoReply;
-    }
-    else
-    {
-      var err = string.IsNullOrWhiteSpace(status.LastDiscordError)
-          ? "unknown error"
-          : status.LastDiscordError;
-
-      _discordStatusItem!.Text = status.LastDiscordOutcome == DiscordCommandOutcome.Rejected
-          ? UiText.DiscordRejected(Truncate(err, 60))
-          : UiText.DiscordError(Truncate(err, 60));
-    }
-
-    if (!string.IsNullOrWhiteSpace(status.LastTitle) && !string.IsNullOrWhiteSpace(status.LastArtist))
-    {
-      _lastTrackItem!.Text = UiText.TrackInfo(
-          status.LastIsPlaying == true,
-          Truncate($"{status.LastTitle} – {status.LastArtist}", 90));
-    }
-    else
-    {
-      _lastTrackItem!.Text = UiText.TrackNone;
-    }
-
-    if (status.UnauthorizedMessages > 0)
-    {
-      var age = status.LastUnauthorizedUtc is null
-          ? ""
-          : " · " + AgeText(DateTimeOffset.UtcNow - status.LastUnauthorizedUtc.Value);
-
-      _securityItem!.Text = UiText.SecurityInvalid(status.UnauthorizedMessages, age);
-    }
-    else
-    {
-      _securityItem!.Text = UiText.SecurityOk;
-    }
+    var age = status.LastUnauthorizedUtc is { } time
+        ? " · " + AgeText(DateTimeOffset.UtcNow - time)
+        : "";
+    _securityItem!.Text = status.UnauthorizedMessages > 0
+        ? UiText.SecurityInvalid(status.UnauthorizedMessages, age)
+        : UiText.SecurityOk;
 
     if (_trayIcon is not null)
     {
-      var mode = clientCount > 0 ? UiText.TooltipActive : UiText.TooltipWaiting;
-      _trayIcon.Text = Truncate($"{UiText.AppName} {GetAppVersion()} – {mode}", 63);
+      var mode = !_settings.ShowInDiscord ? UiText.Hidden
+          : status.HasCurrentTrack ? UiText.TooltipActive : UiText.TooltipWaiting;
+      _trayIcon.Text = Truncate($"{UiText.AppName} {DisplayVersion()} - {mode}", 63);
     }
   }
 
-  private void SavePresenceOptions()
+  private string DiscordLabel(CompanionStatus status)
+  {
+    var prefix = UiText.GroupDiscord + ": ";
+    if (status.DiscordClearPending) return prefix + UiText.ClearPending;
+    if (!status.IsRunning && !_settings.ShowInDiscord) return prefix + UiText.Hidden;
+    if (status.DiscordNotRunning) return UiText.DiscordNotRunning;
+    if (status.LastDiscordOutcome == DiscordCommandOutcome.NoReply) return UiText.DiscordNoReply;
+    if (status.LastDiscordOutcome == DiscordCommandOutcome.Rejected) return prefix + UiText.DiscordDeclined;
+    if (!status.DiscordOk)
+      return prefix + (status.LastDiscordError is null ? UiText.NoDiscordResponse : UiText.DiscordFailed);
+
+    return prefix + (status.LastDiscordWasClear ? UiText.ClearConfirmed : UiText.DiscordAccepted);
+  }
+
+  private string TrackLabel(CompanionStatus status)
+  {
+    var text = string.IsNullOrEmpty(status.LastArtist)
+        ? status.LastTitle ?? "" : $"{status.LastTitle} - {status.LastArtist}";
+    if (!string.IsNullOrEmpty(_settings.SecurityToken))
+      text = text.Replace(_settings.SecurityToken, "<redacted>", StringComparison.Ordinal);
+    text = text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+    var font = _lastTrackItem!.Font;
+    var limit = 320 * (_lastTrackItem.Owner?.DeviceDpi ?? 96) / 96;
+    int Width(string value) => System.Windows.Forms.TextRenderer.MeasureText(value, font,
+        System.Drawing.Size.Empty, System.Windows.Forms.TextFormatFlags.NoPrefix).Width;
+    if (text.Length > 0 && Width(text) > limit)
+    {
+      var ends = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+      var lo = 0;
+      var hi = ends.Length;
+      while (lo + 1 < hi)
+      {
+        var mid = (lo + hi) / 2;
+        if (Width(text[..ends[mid]] + "…") <= limit) lo = mid;
+        else hi = mid;
+      }
+      text = text[..ends[lo]] + "…";
+    }
+    return UiText.TrackInfo(status.LastIsPlaying == true, text.Replace("&", "&&"));
+  }
+
+  private void CopySongLink()
+  {
+    var link = _displayedTrack is null ? null : _server?.GetCurrentSongLink(_displayedTrack);
+    if (link is null)
+    {
+      ShowNotification(3500, UiText.CopySongLink, UiText.SongChanged, ToolTipIcon.Warning);
+      UpdateTrayStatus();
+      return;
+    }
+
+    try
+    {
+      System.Windows.Clipboard.SetText(link);
+    }
+    catch (ExternalException)
+    {
+      ShowNotification(3500, UiText.CopySongLink, UiText.OnboardingCopyFailed, ToolTipIcon.Warning);
+    }
+  }
+
+  private async Task ChangePresenceAsync(SettingsChanges changes)
+  {
+    // Stop sending before the disk write. Enabling waits for a successful save.
+    var hide = changes.ShowInDiscord == false;
+    var clear = hide ? ApplyPresenceAsync(false) : null;
+    var saved = TrySave(changes);
+    SyncPresenceMenuItems();
+    if (clear is not null)
+      await clear;
+    else if (saved && _settings.ShowInDiscord)
+      await ApplyPresenceAsync(true);
+    UpdateTrayStatus();
+  }
+
+  private bool TrySave(SettingsChanges changes)
   {
     try
     {
-      _settings.OnlyShowWhenPlaying = _onlyShowWhenPlayingItem?.Checked == true;
-      _settings.AdBehavior = _ignoreAdsItem?.Checked == true
-          ? AdBehavior.Ignore
-          : AdBehavior.ShowAdvertisement;
-
-      SettingsStore.Save(_settingsPath, _settings);
-      Logger.Info(
-          $"Presence options updated. OnlyShowWhenPlaying={_settings.OnlyShowWhenPlaying}, " +
-          $"AdBehavior={_settings.AdBehavior}.");
+      SettingsStore.Update(_settingsPath, _settings, changes);
+      return true;
     }
-    catch (Exception ex)
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
     {
-      Logger.Error(ex, "Error saving presence options.");
+      Logger.Warn($"Could not save settings ({ex.GetType().Name}).");
+      ShowNotification(8000, UiText.ErrorTitle,
+          changes.ShowInDiscord == false ? UiText.HiddenForSession : UiText.SettingsSaveFailed,
+          ToolTipIcon.Warning);
+      return false;
+    }
+  }
 
-      if (_onlyShowWhenPlayingItem is not null)
-        _onlyShowWhenPlayingItem.Checked = _settings.OnlyShowWhenPlaying;
-
-      if (_ignoreAdsItem is not null)
-        _ignoreAdsItem.Checked = _settings.AdBehavior == AdBehavior.Ignore;
+  private async Task ApplyPresenceAsync(bool enabled)
+  {
+    var server = _server;
+    if (server is null) return;
+    try
+    {
+      await server.SetShowInDiscordAsync(enabled);
+    }
+    catch (Exception ex) when ((ex is ObjectDisposedException or OperationCanceledException) && server != _server)
+    {
+      // The replacement reads the saved visibility when it starts.
+      Logger.Info("Presence change interrupted by server shutdown.");
     }
   }
 
@@ -605,12 +679,17 @@ public partial class App : System.Windows.Application
 
     _settingsWindow = new SettingsWindow(_settings, _settingsPath);
     _settingsWindow.Closed += (_, __) => _settingsWindow = null;
-    _settingsWindow.SettingsSaved += (_, args) =>
+    _settingsWindow.SettingsSaved += async (_, args) =>
     {
       SyncPresenceMenuItems();
 
       if (args.RequiresServerRestart)
-        _ = RestartServerAsync();
+      {
+        _onboardingWindow?.RefreshConnection();
+        await RestartServerAsync();
+      }
+      else if (_settings.ShowInDiscord)
+        await ApplyPresenceAsync(true);
 
       Logger.Info($"Settings window saved. Restart required: {args.RequiresServerRestart}.");
     };
@@ -635,7 +714,7 @@ public partial class App : System.Windows.Application
       return;
     }
 
-    _onboardingWindow = new OnboardingWindow(_settings, _settingsPath, GetAppVersion());
+    _onboardingWindow = new OnboardingWindow(_settings, _settingsPath, DisplayVersion());
     _onboardingWindow.OpenSettingsRequested += (_, __) => ShowSettingsWindow();
     _onboardingWindow.Closed += (_, __) => _onboardingWindow = null;
     _onboardingWindow.Show();
@@ -681,60 +760,36 @@ public partial class App : System.Windows.Application
     if (_onlyShowWhenPlayingItem is not null)
       _onlyShowWhenPlayingItem.Checked = _settings.OnlyShowWhenPlaying;
 
-    if (_ignoreAdsItem is not null)
-      _ignoreAdsItem.Checked = _settings.AdBehavior == AdBehavior.Ignore;
+    if (_showInDiscordItem is not null)
+      _showInDiscordItem.Checked = _settings.ShowInDiscord;
+
+    foreach (var (behavior, item) in _adItems)
+      item.Checked = behavior == _settings.AdBehavior;
   }
 
   private void RotateToken()
   {
-    try
-    {
-      _settings.SecurityToken = SecurityTokenHelper.GenerateSecureToken();
-      SettingsStore.Save(_settingsPath, _settings);
+    if (!TrySave(new SettingsChanges { SecurityToken = SecurityTokenHelper.GenerateSecureToken() }))
+      return;
 
-      System.Windows.Clipboard.SetText(_settings.SecurityToken);
-
-      _ = RestartServerAsync();
-
-      Logger.Info("Security token regenerated.");
-
-      ShowNotification(
-          4000,
-          UiText.TokenRenewedTitle,
-          UiText.TokenRenewedMessage,
-          ToolTipIcon.Info);
-    }
-    catch (Exception ex)
-    {
-      Logger.Error(ex, "Error regenerating token.");
-
-      ShowNotification(
-          4000,
-          UiText.ErrorTitle,
-          UiText.TokenRenewErrorMessage,
-          ToolTipIcon.Error);
-    }
+    _settingsWindow?.TokenRotated();
+    _onboardingWindow?.RefreshConnection();
+    _ = RestartServerAsync();
+    CopyTokenToClipboard(renewed: true);
   }
 
-  private void CopyTokenToClipboard(bool showBalloon)
+  private void CopyTokenToClipboard(bool renewed)
   {
     try
     {
-      System.Windows.Clipboard.SetText(_settings.SecurityToken ?? "");
-      Logger.Info("Security token copied to clipboard.");
-
-      if (showBalloon)
-      {
-        ShowNotification(
-            2500,
-            UiText.TokenCopyTitle,
-            UiText.TokenCopyMessage,
-            ToolTipIcon.Info);
-      }
+      System.Windows.Clipboard.SetText(_settings.SecurityToken);
+      ShowNotification(3500, renewed ? UiText.TokenRenewedTitle : UiText.TokenCopyTitle,
+          renewed ? UiText.TokenRenewedMessage : UiText.TokenCopyMessage, ToolTipIcon.Info);
     }
-    catch (Exception ex)
+    catch (ExternalException)
     {
-      Logger.Error(ex, "Error copying token.");
+      ShowNotification(5000, UiText.ErrorTitle,
+          renewed ? UiText.TokenRenewedCopyFailed : UiText.SettingsTokenCopyFailed, ToolTipIcon.Warning);
     }
   }
 
@@ -750,6 +805,7 @@ public partial class App : System.Windows.Application
 
       var previousServer = _server;
       _server = null;
+      UpdateTrayStatus();
 
       if (previousServer is not null)
         await previousServer.DisposeAsync();
@@ -801,10 +857,9 @@ public partial class App : System.Windows.Application
 
       // Erst hier gilt der Check als durchgelaufen: Die Metadaten wurden
       // geladen und ausgewertet, unabhaengig davon ob ein Update vorliegt.
-      _settings.LastSuccessfulUpdateCheckUtc = DateTimeOffset.UtcNow;
       try
       {
-        SettingsStore.Save(_settingsPath, _settings);
+        SettingsStore.Update(_settingsPath, _settings, new SettingsChanges { LastSuccessfulUpdateCheckUtc = DateTimeOffset.UtcNow });
       }
       catch (Exception ex)
       {
@@ -892,6 +947,8 @@ public partial class App : System.Windows.Application
 
   private static string Truncate(string text, int max)
       => text.Length <= max ? text : text[..max];
+
+  private static string DisplayVersion() => GetAppVersion().Split('+')[0];
 
   private static string GetAppVersion()
   {
