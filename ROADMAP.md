@@ -1,10 +1,171 @@
 # YTMPresence Roadmap
 
-The 1.7.0 plan was updated on **2026-12-29**. The planning and release status review on 2026-11-15 used **1.6.0** (`main` at `814028c`), published on GitHub on 2026-11-15. The review on 2026-11-02 started from 1.4.0.
+Updated 2026-12-29. **1.7.0 is in testing.** The versions below describe the order of work. Dates depend on test results and maintainer availability.
 
-This roadmap replaces the draft of 2026-10-12. Release numbers indicate the proposed order of work; they do not promise delivery dates.
+| Version | Main work |
+| --- | --- |
+| [1.7.0](#170-support-and-compatibility) | Verify upgrades, signing, privacy and the Windows tray |
+| [1.8.0](#180-pairing-and-quick-controls) | Pair a browser, choose a source, pause sharing and preview a status |
+| [1.9.0](#190-discord-appearance-and-filters) | Customize Discord activity and filter tracks |
+| [1.10.0](#1100-performance-and-recovery) | Measure resource use, diagnose failures and recover settings or updates |
+| [1.11.0](#1110-obs-and-local-outputs) | Add an optional OBS overlay, file exports and a local API |
+| [1.12.0](#1120-profiles-and-automation) | Add local profiles, schedules, streamer mode and OBS scene rules |
+| [2.0.0](#200-architecture-and-platform-support) | Separate playback sources from outputs and evaluate more music services |
 
-## Where things stand
+[Optional funding](#optional-funding) and [Windows code signing](#windows-code-signing) can proceed independently of these milestones. [Earlier releases](#release-history) and [store follow-up](#store-follow-up) are recorded below.
+
+## Principles
+
+- Keep settings local and require no account. Share playback only with the user's permission. Never store listening history. Any future telemetry would require explicit consent.
+- Keep the tray app small. Playback stays in the music service. A mini player, a full music player and a UI rewrite are out of scope.
+- Optional integrations start only when enabled. Leave no background service running for disabled features.
+- Ship one version at a time. Pair changes across components with an automated test and a live check in [release QA](docs/RELEASE_QA.md).
+- A manual privacy choice takes precedence over timers, profiles, reconnects and automation.
+
+## 1.7.0 Support and compatibility
+
+The Windows changes and the new Firefox minimum are unreleased. The popup and setup features shipped in 1.6.1.
+
+- [x] Show a notice in the popup and options when the connected companion is older than the version the extension was tested with, or reports no version, with a link to the GitHub releases. Published in 1.6.1.
+- [x] Add **Copy diagnostics** to the extension popup: versions, installation type, browser, connection and track state, without the token or track titles. When the clipboard is unavailable, show the text for manual copying. Published in 1.6.1.
+- [x] Open the setup guide on first install when no token is stored; updates leave existing installations alone. Published in 1.6.1.
+- [x] Add a bug-report issue template asking for both versions, the browser, reproduction steps and an optional redacted diagnostics export.
+- [x] Set the Firefox minimum to 142 and check the extracted manifest for desktop-only compatibility.
+- [x] Remove the Windows mini player and its saved window settings (unreleased). Playback controls stay in YouTube Music. The WebSocket protocol is unchanged. On 2026-12-16, the maintainer [confirmed](docs/RELEASE_QA.md#upgrade-from-165) that Discord followed track changes and seeks with all companion windows closed. After a Discord restart, Rich Presence returned during playback or when the maintainer resumed a paused track.
+- [x] Put **Show in Discord**, **Copy song link** and **Open YouTube Music** at the top of the tray actions. Keep the local connection when sharing is off and retry unconfirmed clears.
+- [x] Distinguish an authenticated extension, current playback and Discord's last reply. Check the original report time when changing sources.
+- [x] Save tray and window changes independently. Include all three ad choices in the tray and keep the token masked in settings and setup.
+- [x] Limit copied and exported Windows reports to the same diagnostic fields. Keep details such as track titles and paths out of bug reports.
+- [x] Adapt settings, diagnostics, setup, the update window and tray menu for smaller work areas and higher display scales.
+- [x] Verify signed update manifests before downloading or installing an update. A build without a usable public key can still announce releases.
+- [x] Limit access to settings, temporary files and recovery copies on Linux and macOS. Run the settings tests on both platforms.
+- [x] Pin release tools, check the exact packaged extension and separate the installer build from draft creation.
+
+### Release preparation
+
+- [ ] Follow the [update signing guide](docs/UPDATE_SIGNING.md) to create the project key locally if needed. Commit only the verified public key and rebuild. Keep the private key and its backup outside the repository and CI.
+- [ ] Test a signed upgrade with a disposable key in an isolated checkout. Check missing or changed signatures, download cancellation and the first upgrade from a version that lacks signature checks. Document how to verify that first installer independently.
+- [ ] Add the Windows layout and tray tests to CI. Automate clean installation, upgrade and removal in disposable Windows environments. Verify startup, shortcuts, settings and uninstall behavior.
+- [ ] Review reconnects, idle resource use, error handling, logs, obsolete code, dependencies and both interface languages. Update the changelog with the signing and file permission changes.
+
+### Live checks before release
+
+- [ ] [Upgrade from 1.6.5](docs/RELEASE_QA.md#upgrade-from-165) with the installed extension. Verify the token, autostart and preferences. Check an older store extension with the new companion and the reverse, including cover fallback for extensions before 1.6.0.
+- [ ] Run the [1.7.0 live checks](docs/RELEASE_QA.md#170-live-checks) on the candidate build. Record versions and results under `docs/` for Chrome, Edge and Firefox, including source changes, ad and pause handling, Discord recovery and album art.
+- [ ] Check the tray and all four windows in German and English using the keyboard and mouse at each display scale. Repeat the [earlier onboarding keyboard check](docs/SETUP_QA_2026-10-12.md) with the new layout. Record physical monitor changes separately from simulated layouts.
+- [ ] Use the candidate for three to seven days during normal listening, gaming and streaming. Include sleep, wake, a network change and browser restarts. Record any failures, retest fixes and review the results before deciding on publication.
+
+## 1.8.0 Pairing and quick controls
+
+- [ ] Pair the extension without copying a token. Confirm a short-lived, single-use code in the companion, allow cancellation and revocation, and keep manual setup for older extensions.
+- [ ] Let users prefer a browser or lock sharing to a single source. Show which source is active. When a locked source closes, clear the activity until the user switches or the source returns.
+- [ ] Add a temporary private mode for 15, 30 or 60 minutes, or until the next app start. Show the remaining time and let users end it early. When the timer ends, resume only if **Show in Discord** is still enabled and no other rule blocks sharing.
+- [ ] Add configurable global hotkeys for private mode and copying the song link. Report shortcut conflicts and let users disable individual bindings.
+- [ ] Preview the current Discord activity locally, including paused and hidden states. Keep the preview separate from Discord's last confirmed reply.
+
+**Check** that an expired pairing code fails, a second browser cannot take over a locked source and a private session stays private across reconnects.
+
+## 1.9.0 Discord appearance and filters
+
+- [ ] Offer editable status templates and presets for title, artist, album and playback state. Preview edits before saving and handle missing or long fields.
+- [ ] Hide selected songs and artists. Apply filters before sending activity, cover art or links. Clear a previous activity when playback moves to a hidden track.
+- [ ] Allow optional Discord buttons for the current song or artist where supported. Omit a button when its destination is unavailable.
+
+**Check** the preview and the actual Discord display with a second account. Test filtered tracks, ads, pauses, missing album names, long titles and links.
+
+## 1.10.0 Performance and recovery
+
+- [ ] Recover after sleep, network changes, browser restarts and Discord interruptions. Reuse the current reconnect logic and discard stale playback reports.
+- [ ] Reduce polling while idle. Compare startup time, CPU, memory, handles and reconnects against the previous build under the same workload. Run 24-hour and 72-hour tests including idle periods.
+- [ ] Extend diagnostics with suggested fixes for common errors and explicit companion/extension compatibility checks. Distinguish an older working version from an incompatible protocol.
+- [ ] Keep crash reports local and limited in number. Exclude credentials, paths and playback details. Let users inspect each report and decide whether to share or delete it.
+- [ ] Back up the last working configuration automatically. Validate before restoring, preserve the current privacy choice and avoid restoring revoked tokens.
+- [ ] Recover from failed upgrades using a verified previous build and compatible settings. Require confirmation for a rollback and keep the current signature checks in force.
+- [ ] Offer separate stable and experimental update channels. Default to stable, require opt-in for previews and explain how to return to stable.
+- [ ] Automate dependency update pull requests and review each change before merging.
+- [ ] Work toward reproducible builds. Compare two clean builds of the same commit before signing, explain any differences and generate a software bill of materials (SBOM) for each build.
+
+**Check** that recovery leaves a working installation after an interrupted upgrade. Record resource usage for both test durations, account for any regression and document which build outputs reproduce byte for byte.
+
+## 1.11.0 OBS and local outputs
+
+- [ ] Provide an optional OBS browser source with a configurable **Now Playing** overlay for cover art, title, artist and progress.
+- [ ] Offer automatic accent colors from available cover art with a readable fallback when artwork is missing or disabled.
+- [ ] Export the current track to TXT and JSON for other tools. Replace files atomically, clear stale content and keep no track history.
+- [ ] Expose an opt-in, read-only local playback API for Stream Deck and other integrations. Restrict it to loopback and give each integration revocable access separate from browser pairing.
+
+**Check** an OBS recording through track changes, pauses, ads, privacy changes and a browser disconnect. Hidden tracks must disappear from the overlay, exports and API. With integrations disabled, verify that no extra listener, file writer or OBS connection runs.
+
+## 1.12.0 Profiles and automation
+
+- [ ] Add local profiles for everyday use, gaming and streaming. Support settings import and export with a preview of changes. Exclude tokens, signing keys and pairing data.
+- [ ] Schedule visibility by weekday and local time. Handle overnight schedules, daylight saving changes and waking up during a private interval.
+- [ ] Add streamer mode with separate choices for Discord and stream output. Keep filters and private listening in force across profiles.
+- [ ] Detect OBS scene changes when enabled. Let users map scenes to profiles and visibility rules, see the active rule and return to manual control.
+
+**Check** that switching scenes, losing OBS or importing a profile cannot undo a manual privacy choice. Repeat with schedules that overlap midnight.
+
+## 2.0.0 Architecture and platform support
+
+- [ ] Separate music service adapters, playback selection, privacy rules and outputs. Preserve the existing YouTube Music behavior with contract tests and migrate existing settings without losing user choices.
+- [ ] Evaluate additional music services individually. Document demand, available interfaces, service terms, required permissions and maintenance cost before choosing a first adapter.
+- [ ] Build and test a native Windows ARM64 package on appropriate hardware. Verify setup, browser pairing, Discord integration and architecture-specific updates.
+- [ ] Add a portable mode to the existing ZIP distribution. Keep its configuration separate from installed copies, avoid startup or registry changes by default and handle read-only folders.
+
+**Check** upgrades from 1.x, coexistence of portable and installed copies and the full YouTube Music flow with all optional adapters disabled.
+
+## Windows code signing
+
+YTMPresence checks the [signature on the checksum manifest](docs/UPDATE_SIGNING.md) before installing updates. Authenticode identifies the publisher of Windows executables. Keep both checks independent. A paid certificate is optional for 1.7.0.
+
+- [ ] Review [SignPath Foundation eligibility](https://signpath.org/terms) first. Check the build process, approval roles, public signing policy and the publisher name users will see.
+- [ ] If SignPath is unavailable, check the purchase and renewal costs of [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html). Review its [identity and distribution requirements](https://support.certum.eu/en/code-signing-required-documents/) before choosing a provider.
+- [ ] Sign and timestamp the app before packaging, then sign and timestamp the finished installer. Verify both on a clean Windows system. Generate checksums only after the files are final and sign the reviewed manifest separately.
+- [ ] Test installation and upgrade, record the displayed publisher and document renewal and key replacement. Record SmartScreen prompts separately from signature verification.
+
+## Optional funding
+
+**Proposal only.** YTMPresence stays free under the [MIT license](LICENSE). Contributions would help cover Windows signing, testing and maintenance. Everyone receives the same builds, features and support.
+
+1. Check the signing provider's terms for voluntary contributions without benefits. Resolve any ambiguity in writing before enabling payments.
+2. Start with [GitHub Sponsors](https://docs.github.com/en/sponsors/getting-started-with-github-sponsors/about-github-sponsors). Complete account verification, payout and tax details privately. Wait for profile approval.
+3. Offer one-time contributions of USD 3, 5 or 10. Leave subscriptions, paid features, early access and priority support out of the plan.
+4. Once the maintainer decides to launch, link the verified profile from the repository's Sponsor button via `.github/FUNDING.yml` and add a single link in the README. Test both while signed out. Keep payment processing and prompts out of the app, installer, extension and update flow.
+5. Review the arrangement after three months. Report costs and contributions in aggregate, without donor names or payment details. If the project stops accepting support, remove both links and disable the funding option at the provider.
+
+## Later, only with demand
+
+| Opportunity | Start when |
+| --- | --- |
+| Signed Firefox add-on on addons.mozilla.org | Firefox users need a persistent installation and a maintainer can handle store review. |
+| Sharper images for music videos | Test larger 16:9 thumbnails in the browser if the 320×180 images look too soft. Fall back when a larger image is unavailable. |
+| Microsoft Edge Add-ons listing | Edge users need a separate listing and a maintainer can handle another store submission per release. |
+| Smaller Windows downloads | If package size becomes an issue, measure the savings from replacing the ASP.NET Core WebSocket server with `HttpListener`. Check compatibility before removing `Microsoft.AspNetCore.App`. |
+| Other operating systems | There is demand, test hardware and a plan for the desktop features that depend on Windows. |
+
+## Keeping this roadmap current
+
+After each release, move completed work to the changelog, update the QA record and review the remaining items. Track GitHub releases and store publication separately.
+
+## Store follow-up
+
+Check whether store users received the 1.6.0 extension and whether the store pages describe the current data flow.
+
+- [x] Upload the 1.6.0 extension to the Chrome Web Store. Submitted for review on 2026-11-15, as reported by the maintainer.
+- [ ] Check that the dashboard's data-flow text and privacy declarations match the English and German wording in [CHROME_WEB_STORE.md](docs/CHROME_WEB_STORE.md), which now names the cover URL passed to Discord. Not recorded with the submission.
+- [ ] Confirm approval and publication of 1.6.0 and update the [release status table](docs/STORE_SUBMISSION_CHECKLIST.md#release-status).
+- [ ] Confirm that the English store listing is visible to store users; this has been open since the 1.5.0 submission.
+- [ ] Optionally replace the Discord screenshot on the store page with one that shows album art.
+- [ ] Record browser, Discord, companion build and Windows versions at the next live check, as the [2026-11-12 live QA](docs/LIVE_QA_2026-11-12.md) asks.
+
+Record the outcome in the [release status table](docs/STORE_SUBMISSION_CHECKLIST.md#release-status) and compare the listing with the [privacy notice](docs/EXTENSION_PRIVACY.md).
+
+## Release history
+
+<details>
+<summary>Releases and project reviews through 1.6.5</summary>
+
+This roadmap replaces the draft of 2026-10-12. The review on 2026-11-15 used 1.6.0 (`main` at `814028c`). The review on 2026-11-02 started from 1.4.0.
 
 **Published on GitHub:** [1.5.0](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.5.0) and [1.5.1](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.5.1), both on 2026-11-02, and [1.6.0](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.0), [1.6.1](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.1), [1.6.2](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.2), [1.6.3](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.3) and [1.6.4](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.4), all on 2026-11-15, and [1.6.5](https://github.com/Kentarohakase/YTMPresence/releases/tag/v1.6.5) on 2026-11-16. The maintainer confirmed on 2026-11-12 that 1.5.0 is live in the Chrome Web Store. Version 1.5.1 changes only the companion; the maintainer reported submitting the 1.6.0 extension for store review on 2026-11-15. The 1.6.1 to 1.6.5 extensions have not been uploaded to the store. See the [store checklist](docs/STORE_SUBMISSION_CHECKLIST.md#release-status) for the evidence and its limits.
 
@@ -21,7 +182,7 @@ This roadmap replaces the draft of 2026-10-12. Release numbers indicate the prop
 
 **Published on GitHub in 1.6.0:** one source across browsers and profiles, with player commands sent only to that source; Discord's answer to each update, the selected source and the extension version in diagnostics; clear messages for an occupied port and a closed Discord; the track's cover as the Discord image. Discord reply matching and the READY fix shipped early in 1.5.1. Multi-browser and recovery checks passed on 2026-11-12 (see the [live QA](docs/LIVE_QA_2026-11-12.md)), album covers and music videos on 2026-11-14; the maintainer reported both results. Details are in the [changelog](CHANGELOG.md#160---2026-11-15).
 
-**Published on GitHub in 1.6.1 on 2026-11-15:** the three finished extension items from the 1.7.0 plan below (companion version notice, **Copy diagnostics**, welcome page on first install), the shorter Discord status line and the cover host check in the mini player; see the [changelog](CHANGELOG.md#161---2026-11-15). The live checks from [release QA](docs/RELEASE_QA.md) are not recorded for this release.
+**Published on GitHub in 1.6.1 on 2026-11-15:** the three finished extension items from the 1.7.0 plan above (companion version notice, **Copy diagnostics**, welcome page on first install), the shorter Discord status line and the cover host check in the mini player; see the [changelog](CHANGELOG.md#161---2026-11-15). The live checks from [release QA](docs/RELEASE_QA.md) are not recorded for this release.
 
 **Published on GitHub in 1.6.2 on 2026-11-15:** the song title in Discord's status line and the new logo for companion, extension and installer; see the [changelog](CHANGELOG.md#162---2026-11-15). On 2026-11-15 the maintainer reported that the member list shows the song title. The new tray and setup icons have not been checked live.
 
@@ -43,20 +204,13 @@ This roadmap replaces the draft of 2026-10-12. Release numbers indicate the prop
 | 6 | Firefox Desktop supports `data_collection_permissions` from version 140. The linter also checks Android, where the key requires version 142. The 1.7.0 package sets the shared minimum to 142 and keeps the desktop target. | Firefox still requires a temporary installation. | P2 |
 | 7 | The store listing was originally submitted only in German, although the extension defaults to English. **The 2026-11-02 record says an English listing was added to the 1.5.0 submission.** See [CHROME_WEB_STORE.md](docs/CHROME_WEB_STORE.md); current publication of that submission is unverified. | Confirm that the submitted English listing is available to store users. | P2 |
 
-## Principles
-
-- Ship finished work before starting new work: one release at a time, each with its QA record.
-- A working first start and reliable behavior come before features.
-- Keep the app local, without accounts, cloud services or listening history.
-- Every change that crosses components gets an automated test and a matching live check in [release QA](docs/RELEASE_QA.md).
-
-## Now (no release needed)
+### Completed preparation
 
 - [x] Push the tab-selection branch to GitHub and open [pull request #1](https://github.com/Kentarohakase/YTMPresence/pull/1) into `main`.
 - [x] List both runtimes and their download link in the README's installation section until the self-contained 1.5.0 setup is released.
 - [x] Merge pull request #1 once CI passes.
 
-## 1.5.0: ship what is done, and make it start on any PC
+### 1.5.0 installation and packaging
 
 Goal: release the completed branch work to store and GitHub users, and let new users start the app without installing runtimes separately.
 
@@ -65,7 +219,6 @@ Goal: release the completed branch work to store and GitHub users, and let new u
 - [x] Test on a clean Windows VM without .NET: fresh install, update from 1.4.0 keeping settings and token, uninstall. Passed in Windows Sandbox with `scripts/test-clean-install.ps1`; see the [clean install QA](docs/CLEAN_INSTALL_QA_2026-11-02.md).
 - [x] Translate the remaining German messages found in the sandbox log: update-check errors in `UpdateChecker.cs` and the logger's first line. Download, checksum and setup-start messages are also now English, and tray errors no longer repeat the update prefix.
 - [x] Translate the exception messages in `DiscordIpcClient.cs` (`Discord IPC nicht erreichbar`, `Discord IPC nicht verbunden`). The hard-coded German status texts in the settings, diagnostics and mini-player windows go through `UiText` now as well.
-- [ ] Optional later change to reduce setup size: replace the ASP.NET Core WebSocket server with `HttpListener` to remove the dependency on `Microsoft.AspNetCore.App`.
 - [x] Add the archive check and `web-ext lint` to the release workflow; move both workflows to a supported Node LTS.
 - [x] Raise the Firefox `strict_min_version` to 140, which removes the desktop lint warning, and state the supported browser minimums in the README (Chrome/Edge 116+ for the WebSocket keepalive, Firefox 140+).
 - [x] Bump to 1.5.0 and finish the changelog.
@@ -75,55 +228,4 @@ Goal: release the completed branch work to store and GitHub users, and let new u
 
 **Done when:** 1.5.0 is live on GitHub and in the store; a clean VM reaches onboarding with the setup alone; updating from 1.4.0 keeps settings and token; `main` contains the branch work.
 
-## Next: finish the 1.6.0 rollout (no release needed)
-
-Goal: store users get the 1.6.0 extension, and the store pages describe the current data flow.
-
-- [x] Upload the 1.6.0 extension to the Chrome Web Store. Submitted for review on 2026-11-15, as reported by the maintainer.
-- [ ] Check that the dashboard's data-flow text and privacy declarations match the English and German wording in [CHROME_WEB_STORE.md](docs/CHROME_WEB_STORE.md), which now names the cover URL passed to Discord. Not recorded with the submission.
-- [ ] Confirm approval and publication of 1.6.0 and update the [release status table](docs/STORE_SUBMISSION_CHECKLIST.md#release-status).
-- [ ] Confirm that the English store listing is visible to store users; this has been open since the 1.5.0 submission.
-- [ ] Optionally replace the Discord screenshot on the store page with one that shows album art.
-- [ ] Record browser, Discord, companion build and Windows versions at the next live check, as the [2026-11-12 live QA](docs/LIVE_QA_2026-11-12.md) asks.
-
-**Done when:** the [release status table](docs/STORE_SUBMISSION_CHECKLIST.md#release-status) records 1.6.0 as published in the store, and the listing's data-flow text matches the [privacy notice](docs/EXTENSION_PRIVACY.md).
-
-## 1.7.0: support and compatibility
-
-The Windows changes and the new Firefox minimum are unreleased. The popup and setup features shipped in 1.6.1.
-
-- [x] Show a notice in the popup and options when the connected companion is older than the version the extension was tested with, or reports no version, with a link to the GitHub releases. Published in 1.6.1.
-- [x] Add **Copy diagnostics** to the extension popup: versions, installation type, browser, connection and track state, without the token or track titles. When the clipboard is unavailable, show the text for manual copying. Published in 1.6.1.
-- [x] Open the setup guide on first install when no token is stored; updates leave existing installations alone. Published in 1.6.1.
-- [x] Add a bug-report issue template asking for both versions, the browser, reproduction steps and an optional redacted diagnostics export.
-- [x] Set the Firefox minimum to 142 and check the extracted manifest for desktop-only compatibility.
-- [x] Remove the Windows mini player and its saved window settings (unreleased). Playback controls stay in YouTube Music. The WebSocket protocol is unchanged. On 2026-12-16, the maintainer [confirmed](docs/RELEASE_QA.md#upgrade-from-165) that Discord followed track changes and seeks with all companion windows closed. After a Discord restart, Rich Presence returned during playback or when the maintainer resumed a paused track.
-- [x] Put **Show in Discord**, **Copy song link** and **Open YouTube Music** at the top of the tray actions. Keep the local connection when sharing is off and retry unconfirmed clears.
-- [x] Distinguish an authenticated extension, current playback and Discord's last reply. Check the original report time when changing sources.
-- [x] Save tray and window changes independently. Include all three ad choices in the tray and keep the token masked in settings and setup.
-- [x] Limit copied and exported Windows reports to the same diagnostic fields. Keep details such as track titles and paths out of bug reports.
-- [x] Adapt settings, diagnostics, setup, the update window and tray menu for smaller work areas and higher display scales.
-
-### Live checks before release
-
-- [ ] [Upgrade from 1.6.5](docs/RELEASE_QA.md#upgrade-from-165) with the installed extension. Verify the token, autostart and preferences. Check an older store extension with the new companion and the reverse, including cover fallback for extensions before 1.6.0.
-- [ ] Run the [1.7.0 live checks](docs/RELEASE_QA.md#170-live-checks) on the candidate build. Record versions and results under `docs/` for Chrome, Edge and Firefox, including source changes, ad and pause handling, Discord recovery and album art.
-- [ ] Check the tray and all four windows in German and English using the keyboard and mouse at each display scale. Repeat the [earlier onboarding keyboard check](docs/SETUP_QA_2026-10-12.md) with the new layout. Record physical monitor changes separately from simulated layouts.
-
-## Later, only with demand
-
-| Opportunity | Start when |
-| --- | --- |
-| Signed Firefox add-on on addons.mozilla.org | Firefox users ask for it; it adds a second store release path to maintain. |
-| Windows Authenticode signing for setup | Evaluate certificate and renewal costs separately. The in-app updater uses a locally generated project key and signed SHA256 checksums. |
-| Pairing without copying the token | Feedback after 1.5.0 still shows the token step as the main obstacle. Evaluate a short-lived local pairing code that keeps authentication. |
-| Presence presets or hotkeys | Concrete user requests show which one is worth building. |
-| Sharper images for music videos | Users find the 320×180 thumbnail too soft. Larger 16:9 thumbnails exist only for some videos, so this needs an availability check, preferably in the browser, which already loads YouTube images, rather than a new companion request. |
-| Microsoft Edge Add-ons listing | Edge users ask for it. Edge already installs the extension from the Chrome Web Store, and a second listing adds an upload and review per release. |
-| ARM64 or other operating systems | Users request support and a test machine is available; other operating systems require changes beyond repackaging the WPF app. |
-
-Not planned: cloud accounts, listening statistics, an interface rewrite.
-
-## Keeping this roadmap current
-
-After each release, delete the finished items (the changelog records them), recheck the open-problems table against the code, and update the review date at the top.
+</details>
