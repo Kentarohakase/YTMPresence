@@ -11,6 +11,11 @@ Updated 2026-12-29. **1.7.0 is in testing.** The versions below describe the ord
 | [1.11.0](#1110-obs-and-local-outputs) | Add an optional OBS overlay, file exports and a local API |
 | [1.12.0](#1120-profiles-and-automation) | Add local profiles, schedules, streamer mode and OBS scene rules |
 | [2.0.0](#200-architecture-and-platform-support) | Separate playback sources from outputs and evaluate more music services |
+| [2.1.0](#210-playback-speed-and-live-streams) | Adjust time remaining to playback speed and omit the countdown on open-ended streams |
+| [2.2.0](#220-sharing-delay) | Keep tracks private while you skip through them |
+| [2.3.0](#230-sharing-preview) | Check what Discord, OBS, files and the local API would show before going live |
+| [2.4.0](#240-keyboard-and-screen-reader-access) | Complete setup and manage sharing with the keyboard and a screen reader |
+| [2.5.0](#250-optional-second-music-service) | Try a second music service if the 2.0.0 review supports it |
 | [3.0.0](#300-runtime-upgrade) | Benchmark the companion before and after the move to C# 15 and .NET 11 |
 
 [Optional funding](#optional-funding) and [Windows code signing](#windows-code-signing) can proceed independently of these milestones. [Earlier releases](#release-history) and [store follow-up](#store-follow-up) are recorded below.
@@ -22,6 +27,7 @@ Updated 2026-12-29. **1.7.0 is in testing.** The versions below describe the ord
 - Optional integrations start only when enabled. Leave no background service running for disabled features.
 - Ship one version at a time. Pair changes across components with an automated test and a live check in [release QA](docs/RELEASE_QA.md).
 - A manual privacy choice takes precedence over timers, profiles, reconnects and automation.
+- For 2.1.0 through 2.5.0, use sample tracks, a controllable clock and simulated outputs in automated tests. Check each release with a second Discord account. Include keyboard navigation and accessible labels in each UI change.
 
 ## 1.7.0 Support and compatibility
 
@@ -116,6 +122,46 @@ The Windows and extension changes for 1.7.0 are unreleased. The popup and setup 
 - [ ] Add a portable mode to the existing ZIP distribution. Keep its configuration separate from installed copies, avoid startup or registry changes by default and handle read-only folders.
 
 **Check** upgrades from 1.x, coexistence of portable and installed copies and the full YouTube Music flow with all optional adapters disabled.
+
+## 2.1.0 Playback speed and live streams
+
+- [ ] Let the extension report the playback rate and send changes as they happen. Assume normal speed when an older extension omits the rate.
+- [ ] Divide the remaining media time by the playback rate to calculate when a podcast or video will end. Update the estimate after a seek, pause, resume or speed change.
+- [ ] Omit the countdown for open-ended live streams. A missing duration alone cannot identify a live stream. Hide the progress bar if Discord cannot show it accurately.
+
+**Check** a 60-minute episode at the 15-minute mark. At 0.75×, 1×, 1.5× and 2×, expect 60, 45, 30 and 22.5 minutes left, respectively. Allow one second of rounding in the calculated end time. Change speed during playback and check the result in Discord.
+
+## 2.2.0 Sharing delay
+
+- [ ] Keep immediate sharing as the default. Offer a delay of 5, 10 or 30 seconds. Count only time spent playing the selected source. Pausing stops the clock and seeking cannot skip the wait.
+- [ ] With a delay enabled, restart the timer and clear the previous output as soon as the track or source changes. Retry unconfirmed clears. Withhold the new title, artist, artwork and link from every output until the delay expires.
+- [ ] Discard pending tracks when an ad starts or private mode takes effect. Apply the same rules after reconnecting. Keep the delay separate from Discord's update interval.
+
+**Check** a 10-second delay by playing 20 tracks for two seconds each. All outputs should stay empty. Play the next track for six seconds, pause for a minute and play four more seconds. Only then may the next permitted update share it. Repeat with a Discord restart and two sources playing tracks with identical titles.
+
+## 2.3.0 Sharing preview
+
+- [ ] Extend the [Discord preview](#180-pairing-and-quick-controls) with a local test using a sample track and a chosen [profile](#1120-profiles-and-automation). Show which fields Discord, OBS, file exports and the local API would receive and which rule decided each result.
+- [ ] Run the same rules as live playback without switching profiles, changing playback or starting any disabled output.
+- [ ] Test a streaming scene that sends only the title to OBS and leaves Discord, files and the API empty. A blocked artist must stay hidden everywhere.
+
+**Check** each preview against its simulated output. Opening the preview must make no network requests, write no exports and leave Discord unchanged. When rules overlap, show why manual private mode takes precedence.
+
+## 2.4.0 Keyboard and screen reader access
+
+- [ ] Use the keyboard to pair a browser, choose a source, stop sharing, copy diagnostics and close settings. Keep focus visible and return it to the control that opened each dialog.
+- [ ] Check the tray, companion dialogs, extension popup and options with Windows Narrator and contrast themes. Give status indicators text labels and keep masked tokens out of screen reader announcements.
+
+**Check** all five tasks without a mouse in German and English at 100% and 200% scaling. Look for unreachable controls, trapped focus and clipped confirmation buttons. Record physical display tests separately from simulated layouts.
+
+## 2.5.0 Optional second music service
+
+- [ ] Use the [2.0.0 review](#200-architecture-and-platform-support) to choose one service with demonstrated demand, permitted access, reliable metadata and manageable upkeep. If none qualifies, proceed to 3.0.0 without adding a service.
+- [ ] Leave the service off by default. Request access only when the user enables it. Declining or revoking access must leave YouTube Music working.
+- [ ] Keep the current source while both services play. A manual source lock takes priority. If the locked source disappears, keep outputs empty until it returns or the user changes the selection.
+- [ ] Discard late artwork, links and commands from the previous source. Keep YouTube Music connected if the other service fails.
+
+**Check** 30 switches between services with matching titles, delayed artwork, pauses and browser restarts. Confirm the artwork and link belong to the selected source and only that source receives commands. Revoke access and verify that no further data arrives from the second service.
 
 ## 3.0.0 Runtime upgrade
 
