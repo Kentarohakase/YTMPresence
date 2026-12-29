@@ -84,3 +84,20 @@ jobs:
           # web-ext prüft Firefox-Regeln, daher die entpackte Firefox-Variante
           # aus dem gebauten Archiv linten - nicht den Quellordner.
           npx --yes web-ext lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox
+
+  unix-settings:
+    name: Settings on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: "10.0.x"
+      - name: Test settings persistence
+        run: dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --filter FullyQualifiedName~SettingsStoreTests
