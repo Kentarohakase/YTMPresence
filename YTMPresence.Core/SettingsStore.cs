@@ -11,9 +11,11 @@ public static class SettingsStore
   private static readonly Lock UpdateLock = new();
 
   public static string GetDefaultSettingsPath()
+    => GetSettingsPath(GetConfigDir());
+
+  internal static string GetSettingsPath(string dir)
   {
-    var dir = GetConfigDir();
-    UnixSettingsFileSecurity.EnsureDirectory(dir);
+    UnixSettingsFileSecurity.EnsureDirectory(dir, isAppDirectory: true);
     return Path.Combine(dir, "settings.json");
   }
 
@@ -183,26 +185,18 @@ public static class SettingsStore
 
   private static FileStream CreateTemporaryFile(string path)
   {
-    if (OperatingSystem.IsWindows())
-    {
-      return new FileStream(
-          path,
-          FileMode.CreateNew,
-          FileAccess.Write,
-          FileShare.None,
-          bufferSize: 16 * 1024,
-          FileOptions.WriteThrough);
-    }
-
-    return new FileStream(path, new FileStreamOptions
+    var options = new FileStreamOptions
     {
       Mode = FileMode.CreateNew,
       Access = FileAccess.Write,
       Share = FileShare.None,
       BufferSize = 16 * 1024,
-      Options = FileOptions.WriteThrough,
-      UnixCreateMode = UnixSettingsFileSecurity.FileMode
-    });
+      Options = FileOptions.WriteThrough
+    };
+    if (!OperatingSystem.IsWindows())
+      options.UnixCreateMode = UnixSettingsFileSecurity.FileMode;
+
+    return new FileStream(path, options);
   }
 
   private static void Normalize(AppSettings s)

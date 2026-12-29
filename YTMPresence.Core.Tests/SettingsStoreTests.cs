@@ -6,13 +6,14 @@ namespace YTMPresence.Core.Tests;
 
 public class SettingsStoreTests : IDisposable
 {
+  private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+  private const UnixFileMode PrivateDirectory = PrivateFile | UnixFileMode.UserExecute;
   private readonly string _dir;
   private readonly string _path;
 
   public SettingsStoreTests()
   {
-    _dir = Path.Combine(Path.GetTempPath(), "ytmp-tests-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(_dir);
+    _dir = Directory.CreateTempSubdirectory("ytmp-tests-").FullName;
     _path = Path.Combine(_dir, "settings.json");
   }
 
@@ -352,7 +353,7 @@ public class SettingsStoreTests : IDisposable
     var backup = Assert.Single(backups);
     Assert.Equal(corruptedJson, File.ReadAllText(backup));
     if (!OperatingSystem.IsWindows())
-      Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(backup));
+      Assert.Equal(PrivateFile, File.GetUnixFileMode(backup));
   }
 
   [Fact]
@@ -389,13 +390,13 @@ public class SettingsStoreTests : IDisposable
     if (OperatingSystem.IsWindows())
       return;
 
-    var directory = Path.Combine(_dir, "private");
-    var path = Path.Combine(directory, "settings.json");
+    var directory = Path.Combine(_dir, "YTMPresence");
+    var path = SettingsStore.GetSettingsPath(directory);
 
     SettingsStore.Save(path, new AppSettings { SecurityToken = "first-token" });
 
-    Assert.Equal(UnixSettingsFileSecurity.DirectoryMode, File.GetUnixFileMode(directory));
-    Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(path));
+    Assert.Equal(PrivateDirectory, File.GetUnixFileMode(directory));
+    Assert.Equal(PrivateFile, File.GetUnixFileMode(path));
 
     File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite |
         UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
@@ -405,14 +406,28 @@ public class SettingsStoreTests : IDisposable
         UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
         UnixFileMode.OtherRead | UnixFileMode.OtherWrite);
 
-    var loaded = SettingsStore.LoadOrCreateDefault(path);
+    var loaded = SettingsStore.LoadOrCreateDefault(SettingsStore.GetSettingsPath(directory));
 
     Assert.Equal("first-token", loaded.SecurityToken);
-    Assert.Equal(UnixSettingsFileSecurity.DirectoryMode, File.GetUnixFileMode(directory));
-    Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(path));
+    Assert.Equal(PrivateDirectory, File.GetUnixFileMode(directory));
+    Assert.Equal(PrivateFile, File.GetUnixFileMode(path));
 
     SettingsStore.Save(path, new AppSettings { SecurityToken = "second-token" });
-    Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(path));
+    Assert.Equal(PrivateFile, File.GetUnixFileMode(path));
+  }
+
+  [Fact]
+  public void Save_LeavesSharedCustomDirectoryPermissionsAlone()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var mode = PrivateDirectory | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
+    File.SetUnixFileMode(_dir, mode);
+
+    Assert.Throws<UnauthorizedAccessException>(() => SettingsStore.Save(_path, new AppSettings()));
+    Assert.Equal(mode, File.GetUnixFileMode(_dir));
+    Assert.False(File.Exists(_path));
   }
 
   [Fact]
