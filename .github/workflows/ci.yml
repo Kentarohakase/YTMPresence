@@ -106,6 +106,24 @@ jobs:
         shell: pwsh
         run: ./scripts/test-installer-ci.ps1 -InnoSetupCompiler "$env:INNO_SETUP_COMPILER"
 
+  signed-update:
+    name: Signed update and tamper checks
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install the pinned Inno Setup compiler
+        shell: pwsh
+        run: ./scripts/install-inno-ci.ps1
+      - name: Reject altered downloads and install the signed test update
+        shell: pwsh
+        run: ./scripts/test-signed-update.ps1 -InnoSetupCompiler "$env:INNO_SETUP_COMPILER"
+
   unix-settings:
     name: Settings on ${{ matrix.os }}
     timeout-minutes: 10

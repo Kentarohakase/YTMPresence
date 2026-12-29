@@ -102,8 +102,8 @@ public partial class App : System.Windows.Application
     {
       LoadSettings(SettingsStore.GetDefaultSettingsPath());
 
-      // Verwaiste Update-Verzeichnisse früherer Läufe altersbasiert entfernen.
-      _ = Task.Run(() => TemporaryUpdateWorkspace.TryCleanupStale());
+      // Das Setup kann beim Neustart noch laufen. Im Hintergrund aufräumen.
+      _ = Task.Run(() => TemporaryUpdateWorkspace.TryCleanupOnStartupAsync());
 
       CreateTray();
 

@@ -8,6 +8,7 @@ Review the CI run for the proposed commit and record the manual results before t
 | --- | --- |
 | Build, test & lint | Release build, Core tests, extension fixtures, both packaged extensions and Firefox lint. The Windows runner also exercises the tray and four dialogs in German and English at 100%, 125%, 150%, 175% and 200% simulated scaling. |
 | Windows setup and upgrade from 1.6.5 | Builds both setups from source. Installs the current German setup on a fresh runner, starts the app and removes it. Installs 1.6.5, starts it with a custom port, then runs the English upgrade. Checks shutdown, startup, shortcuts, installed versions, autostart, preferences, token retention and removal of the old mini-player settings. Uninstalls again and checks that the profile remains. |
+| Signed update and tamper checks | Builds two self-contained Windows installers with a disposable key. Checks rejection of a changed manifest, signature and installer. Updates 1.6.99 through the verified launch path, restarts the installed app and checks the profile and temporary folder. |
 | Settings on Ubuntu and macOS | File access, saved preferences, temporary files and recovery copies. |
 
 The [installer test](../scripts/test-installer-ci.ps1) runs only on a disposable GitHub-hosted Windows runner. It uses a machine with the SDK installed. Keep the [offline sandbox test](#clean-test), [signed update exercise](#local-updater-hotfix-test) and [live checks](#170-live-checks) separate.
@@ -110,6 +111,18 @@ Use German and English at 100%, 125%, 150%, 175% and 200% in a test environment.
 - Open the tray menu with a long title. Use both the mouse and arrow keys, Enter and Escape. Check focus, the current ad choice, the separate token actions and the version. Confirm that normal actions dismiss the menu and the [update check](#update-test) keeps it open.
 
 ## Local updater hotfix test
+
+Run this from a committed checkout on Windows with PowerShell 7.4 or newer, the .NET 10 SDK, Inno Setup 6 and Windows Sandbox. Close any existing sandbox first.
+
+```powershell
+pwsh -NoProfile -File ./scripts/test-signed-update.ps1
+```
+
+The script exports the current commit into two temporary folders. It builds a 1.6.99 client and the current target with the same disposable public key. The private key exists only in memory. The offline guest reads the packages from a read-only folder and sends progress and the final result to the host through a separate per-run folder. Keep the host terminal open. Only a final `[OK]` confirms success. If the run stops, check the last stage on the host and the error in the guest.
+
+The automatic run uses the Core updater and the silent installer. To check the actual tray buttons, add `-Interactive`. Wait for the `tray` stage, then check for updates, download, install and launch the new app. Both modes check the new process, health endpoint, app, Core DLL, extension, Windows registration, pairing, port, privacy setting and cleanup. Close the sandbox before deleting the test folder printed by the script. Never distribute these installers.
+
+### Existing test packages
 
 - Build a release candidate with `.\scripts\package-release.ps1`.
 - In an isolated checkout with a disposable test key, sign the local release candidate using the [signing helper](UPDATE_SIGNING.md). Install an older test build with that same public key.

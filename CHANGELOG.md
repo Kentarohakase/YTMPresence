@@ -23,6 +23,7 @@ Dates for published GitHub releases use Europe/Vienna time. The [GitHub release 
 
 ### Fixed
 
+- After an update, the restarted companion removes the downloaded installer as soon as Windows releases it. A file lock during setup no longer triggers a cleanup warning on shutdown.
 - A cancelled Discord connection attempt no longer delays the next one. A late reply or disconnect from an old connection cannot interrupt a new session.
 - Seeking while paused updates the displayed position. A late album name can also reach Discord without resuming playback.
 - Reopening the extension after a settings read error restores the selected track. The extension keeps emoji intact when shortening a title and reuses missing track details for at most five seconds.

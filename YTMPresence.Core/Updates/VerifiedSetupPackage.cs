@@ -54,6 +54,8 @@ public sealed class VerifiedSetupPackage : IDisposable
     set => _workspace.KeepFiles = value;
   }
 
+  internal void MarkSetupStarted() => _workspace.MarkSetupStarted(FileName);
+
   /// <summary>
   /// Wiederholt die Verifikation unmittelbar vor dem Start und sperrt die Datei
   /// gegen Schreib- und Löschzugriffe, bis das zurückgegebene Lock freigegeben wird.
@@ -166,6 +168,7 @@ public static class UpdateInstaller
     if (!started)
       throw new UpdateDownloadException("The setup was not started (no process was created).");
 
+    package.MarkSetupStarted();
     return true;
   }
 }

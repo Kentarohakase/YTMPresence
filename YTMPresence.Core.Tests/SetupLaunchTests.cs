@@ -72,6 +72,101 @@ public class SetupLaunchTests : IDisposable
   }
 
   [Fact]
+  public async Task StartupCleanup_RemovesOnlyTheLaunchedSetup()
+  {
+    var started = CreatePackage();
+    using var active = CreatePackage();
+    var saved = CreatePackage();
+    saved.KeepFilesOnDispose = true;
+    saved.Dispose();
+
+    await UpdateInstaller.LaunchVerifiedSetupAsync(started, _ => true);
+    started.Dispose();
+    Assert.True(File.Exists(started.FilePath));
+
+    await TemporaryUpdateWorkspace.TryCleanupOnStartupAsync(_testRoot);
+
+    Assert.False(Directory.Exists(started.WorkspaceDirectory));
+    Assert.True(File.Exists(active.FilePath));
+    Assert.True(File.Exists(saved.FilePath));
+  }
+
+  [Fact]
+  public async Task StartupCleanup_PreservesOtherFilesInMarkedWorkspace()
+  {
+    var package = CreatePackage();
+    await UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => true);
+    package.Dispose();
+    var other = Path.Combine(package.WorkspaceDirectory, "other.txt");
+    File.WriteAllText(other, "keep");
+
+    await TemporaryUpdateWorkspace.TryCleanupOnStartupAsync(_testRoot);
+
+    Assert.False(File.Exists(package.FilePath));
+    Assert.Equal("keep", File.ReadAllText(other));
+  }
+
+  [Fact]
+  public async Task MarkerCollision_DoesNotFailLaunch_AndFallsBackToAgeCleanup()
+  {
+    var package = CreatePackage();
+    using var other = CreatePackage();
+    File.WriteAllText(package.FilePath + ".launched", other.FilePath);
+    Assert.True(await UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => true));
+    package.Dispose();
+
+    await TemporaryUpdateWorkspace.TryCleanupOnStartupAsync(_testRoot);
+    Assert.True(File.Exists(package.FilePath));
+    Directory.SetLastWriteTimeUtc(package.WorkspaceDirectory, DateTime.UtcNow.AddDays(-3));
+    await TemporaryUpdateWorkspace.TryCleanupOnStartupAsync(_testRoot);
+    Assert.False(Directory.Exists(package.WorkspaceDirectory));
+    Assert.True(File.Exists(other.FilePath));
+  }
+
+  [Fact]
+  public async Task StartupCleanup_RetriesAfterWindowsReleasesRunningInstaller()
+  {
+    if (!OperatingSystem.IsWindows())
+      return;
+
+    var package = CreatePackage();
+    await UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => true);
+    package.Dispose();
+    Task cleanup;
+    using (File.Open(package.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+      cleanup = TemporaryUpdateWorkspace.TryCleanupOnStartupAsync(_testRoot);
+      Assert.False(cleanup.IsCompleted);
+      Assert.True(File.Exists(package.FilePath));
+    }
+
+    await cleanup;
+    Assert.False(Directory.Exists(package.WorkspaceDirectory));
+  }
+
+  [Fact]
+  public async Task StartupCleanup_IgnoresLinkedWorkspaces()
+  {
+    var package = CreatePackage();
+    await UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => true);
+    package.Dispose();
+    var secondRoot = Directory.CreateDirectory(Path.Combine(_testRoot, "second-root"));
+    try
+    {
+      Directory.CreateSymbolicLink(Path.Combine(secondRoot.FullName, "link"), package.WorkspaceDirectory);
+    }
+    catch (Exception ex) when (OperatingSystem.IsWindows() &&
+        (ex is UnauthorizedAccessException || (ex.HResult & 0xFFFF) == 1314))
+    {
+      return; // Windows verweigert ohne entsprechende Berechtigung das Anlegen symbolischer Links.
+    }
+
+    await TemporaryUpdateWorkspace.TryCleanupOnStartupAsync(secondRoot.FullName);
+
+    Assert.True(File.Exists(package.FilePath));
+  }
+
+  [Fact]
   public async Task InvalidSignature_BlocksLaunchEvenWithMatchingFileAndHash()
   {
     using var package = CreatePackage(corruptSignature: true);
@@ -211,6 +306,7 @@ public class SetupLaunchTests : IDisposable
       () => UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => false));
     Assert.Contains("not started", ex.Message);
     Assert.True(File.Exists(package.FilePath));
+    Assert.False(package.KeepFilesOnDispose);
   }
 
   [Fact]
@@ -222,6 +318,19 @@ public class SetupLaunchTests : IDisposable
       () => UpdateInstaller.LaunchVerifiedSetupAsync(
         package, _ => throw new InvalidOperationException("kaputt")));
     Assert.IsType<InvalidOperationException>(ex.InnerException);
+    Assert.False(package.KeepFilesOnDispose);
+  }
+
+  [Fact]
+  public async Task CanceledLaunch_DisposesWorkspaceImmediately()
+  {
+    var package = CreatePackage();
+    using var cancellation = new CancellationTokenSource();
+    cancellation.Cancel();
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+      UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => true, cancellation.Token));
+    package.Dispose();
+    Assert.False(Directory.Exists(package.WorkspaceDirectory));
   }
 
   [Fact]

@@ -6,14 +6,13 @@ You can create the key locally with PowerShell 7.4 or newer. This check is indep
 
 ## One-time setup
 
-Use a trusted checkout on your signing machine. Review the signing script before using it. In PowerShell, from the project root, run
+The project public key is already in the repository. Check its fingerprint against your trusted copy before signing.
 
 ```powershell
-pwsh -NoProfile -File ./scripts/update-signing.ps1 -Action Initialize
 pwsh -NoProfile -File ./scripts/update-signing.ps1 -Action CheckKey
 ```
 
-Choose a long, unique passphrase and back it up separately. The helper refuses to overwrite an existing key. CheckKey prints the SHA-256 fingerprint of the public key in DER SubjectPublicKeyInfo format. Keep a separate copy of the fingerprint so you can compare it before signing future releases.
+For a new project with no existing key pair, run the same command with `-Action Initialize`. Choose a long, unique passphrase and back it up separately. The helper refuses to overwrite an existing key. CheckKey prints the SHA-256 fingerprint of the public key in DER SubjectPublicKeyInfo format. Keep a separate copy of the fingerprint so you can compare it before signing future releases.
 
 | File | Handling |
 | --- | --- |
@@ -32,7 +31,7 @@ dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --no
 dotnet run --project tests/windows/YTMPresence.Windows.Tests.csproj -c Release
 ```
 
-For a local update exercise, use a separate checkout with a disposable key and two different versions built with its public key. Run `./scripts/package-release.ps1 -SelfContained`, then `./scripts/update-signing.ps1 -Action Sign` and `./scripts/update-signing.ps1 -Action Verify`. The default folder is `artifacts/release`. Rebuilding invalidates the old signature. Never sign a test release with your production key.
+Use [the signed update test](RELEASE_QA.md#local-updater-hotfix-test) to exercise setup and signature failures in Windows Sandbox. It uses a fresh test key and never reads your private key. The Core tests also replace an already verified file before launch and change both the installer and its checksum without a valid signature. Neither case may reach the launcher. Never sign a test package with your production key.
 
 ## Approve a release
 

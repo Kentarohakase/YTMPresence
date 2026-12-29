@@ -22,4 +22,5 @@
   <Project Path="tests/windows/YTMPresence.Windows.Tests.csproj">
     <BuildType Solution="All|*" Project="Debug" />
   </Project>
+  <Project Path="tests/update/SignedUpdateTest.csproj" />
 </Solution>
