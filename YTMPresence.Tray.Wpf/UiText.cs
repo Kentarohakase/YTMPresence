@@ -234,15 +234,15 @@ public static partial class UiText
   );
 
   public static string DownloadUpdate(string version) => T(
-      de: $"Update herunterladen: {version}",
-      en: $"Download update: {version}",
-      es: $"Descargar actualización: {version}"
+      de: $"Update {version} anzeigen",
+      en: $"View update {version}",
+      es: $"Ver actualización {version}"
   );
 
   public static string UpdateAvailableMessage(string version) => T(
-      de: $"YTMPresence {version} ist verfügbar. Klicke hier, um das Update zu installieren.",
-      en: $"YTMPresence {version} is available. Click here to install the update.",
-      es: $"YTMPresence {version} está disponible. Haz clic aquí para instalar la actualización."
+      de: $"YTMPresence {version} ist verfügbar. Klicke hier für Details.",
+      en: $"YTMPresence {version} is available. Click here for details.",
+      es: $"YTMPresence {version} está disponible. Haz clic para ver los detalles."
   );
 
   // Release ohne Setup-Datei: Der Klick öffnet nur die Release-Seite.
@@ -537,18 +537,23 @@ public static partial class UiText
 
   // UpdateDownloadWindow
   public static string UpdateWindowTitle => T(de: "YTM Presence Update", en: "YTM Presence update", es: "YTM Presence update");
-  public static string UpdateHeading => T(de: "Update installieren", en: "Install update", es: "Install update");
+  public static string UpdateHeading => T(de: "Update-Details", en: "Update details", es: "Detalles de la actualización");
   public static string LabelSetupFile => T(de: "Setup-Datei", en: "Setup file", es: "Setup file");
   public static string LabelTarget => T(de: "Ziel", en: "Target", es: "Target");
   public static string ButtonOpenRelease => T(de: "Release öffnen", en: "Open release", es: "Open release");
-  public static string ButtonDownloadOnly => T(de: "Nur herunterladen", en: "Download only", es: "Download only");
-  public static string ButtonInstall => T(de: "Installieren", en: "Install", es: "Install");
+  public static string ButtonDownloadOnly => T(de: "Herunterladen", en: "Download", es: "Descargar");
+  public static string ButtonInstall => T(de: "Installieren", en: "Install", es: "Instalar");
   public static string ButtonClose => T(de: "Schließen", en: "Close", es: "Close");
 
   public static string UpdateSummary(string version) => T(
-      de: $"YTMPresence {version} ist verfügbar. Das Setup wird heruntergeladen, per SHA256 verifiziert und erst nach erfolgreicher Prüfung gestartet.",
-      en: $"YTMPresence {version} is available. The setup is downloaded, verified via SHA256, and only started after the check succeeds.",
-      es: $"YTMPresence {version} is available. The setup is downloaded, verified via SHA256, and only started after the check succeeds.");
+      de: $"YTMPresence {version} ist verfügbar. Lade das Update herunter. Sobald die App die Signatur und die Prüfsumme bestätigt hat, kannst du es installieren.",
+      en: $"YTMPresence {version} is available. Download the update first. You can install it once the app verifies its signature and checksum.",
+      es: $"YTMPresence {version} está disponible. Descarga la actualización. Podrás instalarla cuando la aplicación verifique la firma y la suma de comprobación.");
+
+  public static string UpdateNoSigningKey => T(
+      de: "Dieser App fehlt der öffentliche Schlüssel zur Signaturprüfung. Download und Installation in der App sind deaktiviert.",
+      en: "This app has no public key to verify update signatures. In-app downloads and installation are disabled.",
+      es: "Falta la clave pública para verificar la firma. La descarga y la instalación en la aplicación están desactivadas.");
 
   public static string UpdateNoSetupAsset => T(
       de: "Dieses Release enthält kein Setup-Asset. Öffne stattdessen die Release-Seite.",
@@ -565,15 +570,15 @@ public static partial class UiText
       en: "Preparing download…",
       es: "Preparing download…");
 
-  public static string UpdateStatusDownloadedOnly(string path) => T(
-      de: $"Setup wurde heruntergeladen und die SHA256-Prüfsumme bestätigt: {path}",
-      en: $"The setup was downloaded and its SHA256 checksum confirmed: {path}",
-      es: $"The setup was downloaded and its SHA256 checksum confirmed: {path}");
+  public static string UpdateStatusVerified => T(
+      de: "Signatur und Prüfsumme bestätigt. Du kannst das Update jetzt installieren.",
+      en: "Signature and checksum verified. You can now install the update.",
+      es: "Firma y suma de comprobación verificadas. Ya puedes instalar la actualización.");
 
   public static string UpdateStatusStartingSetup => T(
-      de: "Prüfsumme bestätigt. Setup wird gestartet…",
-      en: "Checksum confirmed. Starting setup…",
-      es: "Checksum confirmed. Starting setup…");
+      de: "Signatur und Datei werden vor dem Start erneut geprüft…",
+      en: "Rechecking the signature and file before launch…",
+      es: "Verificando de nuevo la firma y el archivo antes de iniciar la instalación…");
 
   public static string UpdateStatusSetupStarted => T(
       de: "Setup wurde gestartet. YTM Presence beendet sich jetzt; folge den Installationsschritten.",
@@ -581,9 +586,9 @@ public static partial class UiText
       es: "The setup was started. YTM Presence will now exit; follow the installation steps.");
 
   public static string UpdateStatusCancelled => T(
-      de: "Download abgebrochen. Temporäre Dateien wurden entfernt.",
-      en: "Download cancelled. Temporary files were removed.",
-      es: "Download cancelled. Temporary files were removed.");
+      de: "Update abgebrochen.",
+      en: "Update cancelled.",
+      es: "Actualización cancelada.");
 
   public static string UpdateStatusFailed(string message) => T(
       de: $"Update wurde nicht installiert: {message}",

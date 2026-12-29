@@ -114,7 +114,7 @@ The Windows changes are unreleased. The extension features below shipped earlier
 | Opportunity | Start when |
 | --- | --- |
 | Signed Firefox add-on on addons.mozilla.org | Firefox users ask for it; it adds a second store release path to maintain. |
-| Code-signed setup and publisher check in the updater | A signing certificate and its renewal are affordable. Keep the existing checksum verification. |
+| Windows Authenticode signing for setup | Evaluate certificate and renewal costs separately. The in-app updater uses a locally generated project key and signed SHA256 checksums. |
 | Pairing without copying the token | Feedback after 1.5.0 still shows the token step as the main obstacle. Evaluate a short-lived local pairing code that keeps authentication. |
 | Presence presets or hotkeys | Concrete user requests show which one is worth building. |
 | Sharper images for music videos | Users find the 320×180 thumbnail too soft. Larger 16:9 thumbnails exist only for some videos, so this needs an availability check, preferably in the browser, which already loads YouTube images, rather than a new companion request. |

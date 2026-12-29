@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 namespace YTMPresence.Core.Updates;
 
 /// <summary>
-/// Ergebnis eines erfolgreich heruntergeladenen und SHA256-verifizierten Setups.
+/// Ergebnis eines erfolgreich heruntergeladenen und per Signatur und SHA256 geprüften Setups.
 /// Vor dem Start muss <see cref="AcquireLaunchLockAsync"/> aufgerufen werden:
 /// Es prüft Existenz, Dateinamen, Größe und Hash erneut und hält die Datei
 /// anschließend mit einem Read-Share-Handle offen, sodass sie zwischen
@@ -13,14 +13,16 @@ public sealed class VerifiedSetupPackage : IDisposable
 {
   private readonly TemporaryUpdateWorkspace _workspace;
   private readonly long _maxAllowedBytes;
+  private readonly SignedUpdateManifest _manifest;
 
-  public VerifiedSetupPackage(
+  internal VerifiedSetupPackage(
     string filePath,
     string fileName,
     string sha256,
     long length,
     TemporaryUpdateWorkspace workspace,
-    long maxAllowedBytes = 300L * 1024 * 1024)
+    long maxAllowedBytes,
+    SignedUpdateManifest manifest)
   {
     FilePath = Path.GetFullPath(filePath);
     FileName = fileName;
@@ -28,6 +30,7 @@ public sealed class VerifiedSetupPackage : IDisposable
     Length = length;
     _workspace = workspace;
     _maxAllowedBytes = maxAllowedBytes;
+    _manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
   }
 
   /// <summary>Absoluter Pfad des verifizierten Setups.</summary>
@@ -96,6 +99,9 @@ public sealed class VerifiedSetupPackage : IDisposable
       if (!string.Equals(actual, Sha256, StringComparison.Ordinal))
         throw new UpdateSecurityException("Setup start blocked: the file was modified after verification (SHA256 differs).");
 
+      if (!string.Equals(_manifest.GetVerifiedHash(FileName), actual, StringComparison.Ordinal))
+        throw new UpdateSecurityException("Setup start blocked: SHA256 differs from the signed manifest.");
+
       return new SetupLaunchLock(stream);
     }
     catch
@@ -131,7 +137,7 @@ public sealed class SetupLaunchLock : IDisposable
 public static class UpdateInstaller
 {
   /// <summary>
-  /// Prüft das Paket erneut (Existenz, Name, Größe, Hash), hält die Datei während
+  /// Prüft das Paket erneut (Existenz, Name, Größe, Hash und Signatur), hält die Datei während
   /// des Starts gesperrt und ruft dann <paramref name="startProcess"/> mit dem
   /// absoluten Pfad auf. Liefert nur bei tatsächlich gestartetem Setup true;
   /// jeder Fehler wirft, sodass der Aufrufer die App am Leben lässt.
@@ -145,6 +151,7 @@ public static class UpdateInstaller
     ArgumentNullException.ThrowIfNull(startProcess);
 
     using var launchLock = await package.AcquireLaunchLockAsync(ct).ConfigureAwait(false);
+    ct.ThrowIfCancellationRequested();
 
     bool started;
     try

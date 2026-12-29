@@ -4,6 +4,7 @@ Complete this checklist for each release tag before sharing the release widely.
 
 ## Before tagging
 
+- Check the reviewed public key using `pwsh -File ./scripts/update-signing.ps1 -Action CheckKey`. Follow [update signing](UPDATE_SIGNING.md) for initial setup and release approval.
 - `Directory.Build.props` and `YTMPresence/extension/manifest.json` specify the same version.
 - `CHANGELOG.md` contains an entry for this version.
 - `./scripts/verify-version-consistency.ps1 -RequireChangelog` passes.
@@ -34,17 +35,17 @@ Complete this checklist for each release tag before sharing the release widely.
 
 ## Update test
 
-- Install an older version.
+- Install an older test build with the same public key. In a separate build without a key, confirm that notifications and release details work while Download and Install stay disabled.
 - Run `Check for updates` from the tray menu. The menu stays open, the entry shows the running check, and the update entry appears below it without reopening the menu.
 - Click the update notification while it is still on screen. The update installer window opens in the foreground; check the same after a restart with `CheckForUpdatesOnStartup` enabled. Note whether clicking the notification later in the Windows notification center does anything.
 - The update menu entry opens the update installer window.
-- `Download only` shows progress, target path and a confirmed SHA256 check, without exiting the app.
-- `Install` launches the setup only after a successful SHA256 check; **YTMPresence then exits by itself** (the installer no longer terminates the app by process name).
+- With a signed test release, `Download` is enabled and `Install` is disabled at first. Check progress, target path and confirmation of both signature and SHA256.
+- `Install` becomes available only after verification and starts setup after rechecking the signature and SHA256. **YTMPresence then exits by itself** (the installer no longer terminates the app by process name).
 - The setup window stays visible after YTMPresence has exited.
 - **The app exits by itself within a few seconds, without a Restart Manager dialog.** This checks that `MakeInstanceKey` in the installer and `InstallerCoordination.GetInstanceKey` in the app produce the same key. The logic is implemented separately, and the unit test covers only the C# implementation. A Restart Manager dialog or shutdown timeout indicates a key mismatch, even if the update completes.
 - Cancelling during the download removes the temporary files under `%TEMP%\YTMPresence\updates`.
 - Closing the update window or shutting down the app aborts running downloads and attempts to remove their working directories.
-- A tampered or missing `SHA256SUMS.txt` blocks the installation with an error message; the app stays usable.
+- A missing or changed `SHA256SUMS.txt` or `SHA256SUMS.txt.sig` blocks installation. Repeat with a changed setup and matching changed checksum. The app must remain usable.
 - A portable YTMPresence copy running in parallel from another folder in a different user session is left untouched by the installation.
 - After installation the app reports the new version.
 
@@ -91,7 +92,7 @@ Use German and English at 100%, 125%, 150%, 175% and 200% in a test environment.
 ## Local updater hotfix test
 
 - Build a release candidate with `.\scripts\package-release.ps1`.
-- Install an older published version.
+- In an isolated checkout with a disposable test key, sign the local release candidate using the [signing helper](UPDATE_SIGNING.md). Install an older test build with that same public key.
 - Run `.\scripts\test-update-flow.ps1 -SetupPath .\artifacts\release\YTMPresence-<version>-win-x64-setup.exe`.
 - Complete the manual in-app update test described by the script.
 - End the script with Enter and check that the original `settings.json` was restored.
@@ -181,6 +182,6 @@ Check from a second account or another device, since Discord shows your own stat
 ## After pushing a release tag
 
 - The GitHub Actions release workflow passes.
-- The GitHub release is not marked as draft or prerelease.
+- The workflow creates a draft. Sign the reviewed workflow artifact locally, verify the draft assets and publish as described in [update signing](UPDATE_SIGNING.md). Confirm the published release is neither a draft nor a prerelease.
 - The release notes match the changelog entry.
 - The assets are present in the release and downloadable.

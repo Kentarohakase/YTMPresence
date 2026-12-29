@@ -108,17 +108,19 @@ Store copy and privacy information:
 
 ## Updates
 
-Choose `Check for updates` in the tray menu to check the latest GitHub release. The menu stays open during the check, and a found update appears as its own entry. If the release includes a setup EXE, the app can download it, verify it and launch the installer. The app also checks once at startup when `CheckForUpdatesOnStartup` is enabled. Clicking the notification about a new version opens the same update window.
+Choose `Check for updates` in the tray menu to check the latest GitHub release. The menu stays open during the check, and a found update appears as its own entry. Select **Download** to check the release signature and fetch the installer. **Install** becomes available after verification. Builds without a valid embedded public key still show update notifications and the release page, with in-app downloading and installation disabled. The app also checks once at startup when `CheckForUpdatesOnStartup` is enabled. Clicking the notification about a new version opens the same update window.
 
-Updates use the following checks and safeguards:
+The updater applies these checks.
+
+- **Release signature** — the updater checks the exact bytes of `SHA256SUMS.txt` against `SHA256SUMS.txt.sig` using the P-256 public key embedded in the installed app. It requires the signed setup name to match the newer version. A failed check stops the update before the setup download.
 
 - **Mandatory SHA256 verification**: the release must include `SHA256SUMS.txt` with exactly one entry matching the setup file name and computed hash. A missing checksum file or entry, duplicate or conflicting entries, or an invalid or mismatched hash blocks installation.
 - **Permitted update sources**: updates are downloaded only over HTTPS from `api.github.com`, `github.com`, `release-assets.githubusercontent.com` and the older asset host `objects.githubusercontent.com`. The initial URL, every redirect and the final target are checked. HTTP, direct IP addresses, loopback, private and link-local targets, and other hosts are rejected. Standard TLS certificate validation applies; there is no custom DNS pinning. For local QA only, `scripts/test-update-flow.ps1` can use an HTTP loopback source through the explicit `AllowLoopbackUpdateSource` setting.
-- **Size limits and timeouts**: downloads are limited to 300 MB for setup, 64 KB for checksums and 4 MB for release metadata. Limits are checked against Content-Length before downloading and enforced while streaming. Connection, stall and overall timeouts apply. Cancellation through the window or app shutdown also triggers cleanup.
+- **Size limits and timeouts**: downloads are limited to 300 MB for setup, 64 KB for checksums, 72 bytes for the signature and 4 MB for release metadata. Limits are checked against Content-Length before downloading and enforced while streaming. Connection, stall and overall timeouts apply. Cancellation through the window or app shutdown also triggers cleanup.
 - **Temporary files**: each update attempt uses a separate directory under `%TEMP%\YTMPresence\updates`. Downloads use a `.part` file, renamed only after a successful hash check; a `.part` file is never launched. Errors, cancellation, closing the window and app shutdown abort ongoing I/O and attempt cleanup. If a running setup still locks its file, the orphaned directory is removed by age on a later app start.
-- **Verification immediately before launch**: existence, file name, size and SHA256 are checked again before setup starts. The file stays locked against modification during launch. YTMPresence exits only after setup starts and remains usable if launch fails.
+- **Verification immediately before launch**: the signature, file name, size and SHA256 are checked again before setup starts. The file stays locked against modification during launch. YTMPresence exits only after setup starts and remains usable if launch fails.
 
-**Limits of SHA256 verification**: `SHA256SUMS.txt` comes from the same GitHub release as the setup. The check detects transfer errors and changes to individual files, but cannot authenticate the release itself. An attacker who replaces both the setup **and** its checksum file, for example through a compromised release account, would not be detected. Checksums do not replace a digital signature or publisher attestation.
+**First installation** — use a trusted build or a separately verified installer to establish the first public key. Older installations that check only SHA256 cannot authenticate this transition. Windows publisher trust and SmartScreen are separate from in-app update verification.
 
 **Stopping the running app during installation**: the installer asks the instance running from the target directory to shut down through a path-bound local mechanism. If it does not respond, Windows Restart Manager closes processes holding files open in the installation folder. Processes are not terminated by file name, and a portable copy running from another folder is left untouched.
 
@@ -202,7 +204,7 @@ Release builds use Inno Setup and retain the file name `YTMPresence-<version>-wi
 
 Use the setup EXE for ordinary distribution. It installs YTMPresence to `%LOCALAPPDATA%\Programs\YTMPresence` without administrator rights and creates start menu shortcuts. The versioned full ZIP contains the app, extension and `RELEASE.txt`.
 The release script verifies the package after building. It removes old versioned app and ZIP artifacts for the same runtime target unless `-KeepOldArtifacts` is set.
-Before tagging, complete the [release QA checklist](docs/RELEASE_QA.md) for installation, updates, uninstallation and GitHub release artifacts.
+Before tagging, follow [update signing](docs/UPDATE_SIGNING.md) and complete the [release QA checklist](docs/RELEASE_QA.md). Tagged builds create a draft. The maintainer signs the reviewed release locally before publication.
 
 To verify an existing release:
 

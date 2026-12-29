@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using YTMPresence.Core;
+using YTMPresence.Core.Updates;
 using YTMPresence.TrayWpf;
 
 namespace YTMPresence.Windows.Tests;
@@ -27,6 +28,16 @@ internal static class Program
       CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
       var settings = new AppSettings { SecurityToken = Guid.NewGuid().ToString("N") };
       var update = new UpdateCheckResult(true, "1.6.5", "1.7.0", "https://example.invalid/");
+      var candidate = new UpdateDownloadWindow(update with
+      {
+        SetupDownloadUrl = "https://github.com/example/YTMPresence-1.7.0-win-x64-setup.exe",
+        ChecksumsDownloadUrl = "https://github.com/example/SHA256SUMS.txt"
+      }, settings);
+      if (candidate.InstallButton.IsEnabled ||
+          candidate.DownloadOnlyButton.IsEnabled != UpdateDownloadService.IsSigningConfigured)
+        throw new InvalidOperationException("The update dialog must require a signing key and verification.");
+      candidate.Close();
+
       Window[] windows =
       [
         new OnboardingWindow(settings, "fixture.json", "1.7.0"),
@@ -77,7 +88,11 @@ internal static class Program
     if (window is DiagnosticsWindow diagnostics)
       diagnostics.TrackText.Text = longValue;
     if (window is UpdateDownloadWindow downloader)
+    {
+      if (downloader.InstallButton.IsEnabled || downloader.DownloadOnlyButton.IsEnabled)
+        throw new InvalidOperationException("An update without assets must only offer its release page.");
       downloader.TargetPathText.Text = longValue;
+    }
 
     var status = (TextBlock)window.FindName("StatusText");
     status.Text = UiText.UpdateStatusFailed(longValue);

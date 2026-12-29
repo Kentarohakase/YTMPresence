@@ -8,6 +8,9 @@
 	<!-- CompanionServer nutzt Minimal API + WebSockets -->
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<EmbeddedResource Include="Updates/UpdateSigningKey.pem"
+		                  Condition="Exists('Updates/UpdateSigningKey.pem')"
+		                  LogicalName="YTMPresence.UpdateSigningKey.pem" />
 	</ItemGroup>
 
 	<!-- Erlaubt Tests gegen interne Bausteine, ohne sie oeffentlich zu machen. -->
