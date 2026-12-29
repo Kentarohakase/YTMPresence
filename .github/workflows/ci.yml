@@ -49,24 +49,11 @@ jobs:
       - name: Test
         run: dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --no-build
 
-      - name: Validate extension manifests
-        shell: pwsh
-        run: |
-          $manifests = @(
-            "YTMPresence/extension/manifest.json",
-            "YTMPresence/extension/manifest.firefox.json"
-          )
-          foreach ($m in $manifests) {
-            if (Test-Path -LiteralPath $m) {
-              try { Get-Content -LiteralPath $m -Raw | ConvertFrom-Json | Out-Null }
-              catch { throw "Invalid JSON in $m : $_" }
-              Write-Host "OK: $m"
-            }
-          }
+      - name: Test Windows dialogs and tray in German and English
+        timeout-minutes: 5
+        run: dotnet run --project tests/windows/YTMPresence.Windows.Tests.csproj -c Release --no-build
 
-      # Ab hier wird geprüft, was tatsächlich ausgeliefert wird. Ein reiner
-      # Lint gegen den Quellordner übersieht Verpackungsfehler, weil er die
-      # gebauten Archive nie anfasst.
+      # Test both packaged extensions. The setup runs on its own clean machine.
       - name: Package release artifacts
         shell: pwsh
         run: ./scripts/package-release.ps1 -SelfContained -SkipInstaller
@@ -82,9 +69,41 @@ jobs:
       - name: Lint packaged extension (web-ext)
         shell: pwsh
         run: |
-          # web-ext prüft Firefox-Regeln, daher die entpackte Firefox-Variante
-          # aus dem gebauten Archiv linten - nicht den Quellordner.
-          npx --yes web-ext@10.10.0 lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox
+          $webExt = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).devDependencies.'web-ext'
+          if ($webExt -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Pin an exact web-ext version.' }
+          npx --yes "web-ext@$webExt" lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox
+
+  installer:
+    name: Windows setup and upgrade from 1.6.5
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install the pinned Inno Setup compiler
+        shell: pwsh
+        run: ./scripts/install-inno-ci.ps1
+
+      - name: Build and verify the current Windows setup
+        shell: pwsh
+        run: ./scripts/package-release.ps1 -SelfContained -InnoSetupCompiler "$env:INNO_SETUP_COMPILER"
+
+      - name: Check out the 1.6.5 sources
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: 929794cc288f1c1a6690989fb8fcfafa9ad88148
+          path: previous
+          persist-credentials: false
+
+      - name: Test clean install, upgrade and removal
+        shell: pwsh
+        run: ./scripts/test-installer-ci.ps1 -InnoSetupCompiler "$env:INNO_SETUP_COMPILER"
 
   unix-settings:
     name: Settings on ${{ matrix.os }}

@@ -166,6 +166,9 @@ dotnet publish $project `
     --runtime $Runtime `
     --self-contained:$selfContainedValue `
     --output $appOutput
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish failed with exit code $LASTEXITCODE."
+}
 
 Copy-Item -LiteralPath $extensionSource -Destination $extensionOutput -Recurse
 New-ReleaseArchive -SourceDirectory $extensionOutput -DestinationPath $extensionZip
@@ -189,26 +192,14 @@ else {
     "This package is framework-dependent. The target PC needs the .NET 10 Desktop Runtime and the ASP.NET Core Runtime 10 (x64)."
 }
 $summary = @"
-YTMPresence Release
-===================
+YTMPresence $extensionVersion
 
-Version:
-$extensionVersion
+1. Start .\app\YTMPresence.exe.
+2. Open Getting started from the tray menu and follow the instructions.
 
-App:
-$appOutput
+To load the extension manually in Chrome or Edge, select .\extension\
+when the browser asks for the unpacked extension folder.
 
-Extension folder:
-$extensionOutput
-
-Extension zip:
-$extensionZip
-
-Installation:
-1. Start YTMPresence.exe from the app folder.
-2. Open Getting started from the tray menu and follow the four steps.
-
-Runtime:
 $runtimeNote
 "@
 
@@ -249,14 +240,7 @@ $checksumLines = foreach ($file in $checksumFiles) {
 [System.IO.File]::WriteAllLines($checksumPath, [string[]]$checksumLines, [System.Text.Encoding]::ASCII)
 Write-Host "Checksums written: $checksumPath"
 
-if (Test-Path -LiteralPath $verifyScript) {
-    if ($SkipInstaller) {
-        & $verifyScript -ReleaseRoot $releaseRoot -Version $extensionVersion -Runtime $Runtime
-    }
-    else {
-        & $verifyScript -ReleaseRoot $releaseRoot -Version $extensionVersion -Runtime $Runtime -RequireInstaller
-    }
-}
+& $verifyScript -ReleaseRoot $releaseRoot -Version $extensionVersion -Runtime $Runtime -RequireInstaller:(-not $SkipInstaller)
 
 Write-Host ""
 Write-Host "Release package created:"

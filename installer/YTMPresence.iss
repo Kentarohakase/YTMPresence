@@ -57,7 +57,15 @@ VersionInfoDescription=YTMPresence Setup
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
 
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+
 [InstallDelete]
+; Remove the previous language's shortcut when switching setup language.
+Type: files; Name: "{group}\YTMPresence deinstallieren.lnk"
+Type: files; Name: "{group}\YTMPresence entfernen.lnk"
+Type: files; Name: "{group}\Uninstall YTMPresence.lnk"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\extension"
 Type: files; Name: "{app}\RELEASE.txt"
@@ -79,14 +87,14 @@ Source: "{#ReleaseSummary}"; DestDir: "{app}"; DestName: "RELEASE.txt"; Flags: i
 
 [Icons]
 Name: "{group}\YTMPresence"; Filename: "{app}\app\YTMPresence.exe"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\YTMPresence.exe"
-Name: "{group}\YTMPresence deinstallieren"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallProgram,YTMPresence}"; Filename: "{uninstallexe}"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\YTMPresence"; Flags: deletekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "YTM Presence"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\app\YTMPresence.exe"; Description: "YTMPresence starten"; WorkingDir: "{app}\app"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\app\YTMPresence.exe"; Description: "{cm:LaunchProgram,YTMPresence}"; WorkingDir: "{app}\app"; Flags: nowait postinstall skipifsilent
 
 [Code]
 // Beenden der laufenden installierten App – in dieser Reihenfolge:

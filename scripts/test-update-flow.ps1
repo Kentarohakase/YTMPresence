@@ -102,20 +102,12 @@ try {
     $settings = [pscustomobject]@{}
   }
 
-  if ($settings.PSObject.Properties.Name -contains "UpdateApiUrl") {
-    $settings.UpdateApiUrl = "$baseUrl/releases/latest"
-  } else {
-    $settings | Add-Member -NotePropertyName UpdateApiUrl -NotePropertyValue "$baseUrl/releases/latest"
-  }
+  $settings | Add-Member -NotePropertyName UpdateApiUrl -NotePropertyValue "$baseUrl/releases/latest" -Force
 
   # Explizite Testkonfiguration: Nur mit diesem Flag akzeptiert die App eine
   # HTTP-Loopback-Updatequelle. Die Original-settings.json wird am Ende
   # wiederhergestellt, damit das Flag nicht in Produktion aktiv bleibt.
-  if ($settings.PSObject.Properties.Name -contains "AllowLoopbackUpdateSource") {
-    $settings.AllowLoopbackUpdateSource = $true
-  } else {
-    $settings | Add-Member -NotePropertyName AllowLoopbackUpdateSource -NotePropertyValue $true
-  }
+  $settings | Add-Member -NotePropertyName AllowLoopbackUpdateSource -NotePropertyValue $true -Force
 
   $settings | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $settingsPath -Encoding UTF8
 

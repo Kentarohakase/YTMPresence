@@ -10,6 +10,8 @@ on:
       - "scripts/package-*.ps1"
       - "scripts/verify-*.ps1"
       - "scripts/update-signing.ps1"
+      - "scripts/install-inno-ci.ps1"
+      - "package.json"
   workflow_dispatch:
 
 permissions:
@@ -18,9 +20,6 @@ permissions:
 env:
   DOTNET_VERSION: "10.0.405"
   NODE_VERSION: "24.24.0"
-  INNO_SETUP_VERSION: "6.7.3"
-  # Microsoft winget-pkgs, JRSoftware.InnoSetup 6.7.3
-  INNO_SETUP_SHA256: "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
 
 jobs:
   build-release:
@@ -28,6 +27,7 @@ jobs:
     runs-on: windows-latest
     outputs:
       version: ${{ steps.version.outputs.value }}
+      web-ext: ${{ steps.version.outputs.web-ext }}
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
 
@@ -62,6 +62,9 @@ jobs:
             throw "Tag '$env:REF_NAME' does not match version '$version'."
           }
           "value=$version" >> $env:GITHUB_OUTPUT
+          $webExt = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).devDependencies.'web-ext'
+          if ($webExt -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Pin an exact web-ext version.' }
+          "web-ext=$webExt" >> $env:GITHUB_OUTPUT
 
       - name: Validate embedded public update key
         if: startsWith(github.ref, 'refs/tags/')
@@ -79,35 +82,7 @@ jobs:
 
       - name: Install the pinned Inno Setup compiler
         shell: pwsh
-        run: |
-          $version = $env:INNO_SETUP_VERSION
-          $tag = 'is-' + $version.Replace('.', '_')
-          $installer = Join-Path $env:RUNNER_TEMP "innosetup-$version.exe"
-          $dir = Join-Path $env:RUNNER_TEMP "inno-$version"
-          $url = "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$version.exe"
-          Invoke-WebRequest -Uri $url -OutFile $installer
-          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:INNO_SETUP_SHA256) {
-            throw "Inno Setup $version failed the SHA-256 check."
-          }
-          $signature = Get-AuthenticodeSignature -FilePath $installer
-          if ($signature.Status -ne 'Valid') { throw $signature.StatusMessage }
-
-          $arguments = @('/CURRENTUSER', '/PORTABLE=1', '/VERYSILENT', '/SUPPRESSMSGBOXES',
-                         '/NORESTART', '/SP-', '/NOICONS', ('/DIR="{0}"' -f $dir))
-          $install = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Inno Setup exited with $($install.ExitCode)." }
-
-          $iscc = Join-Path $dir 'ISCC.exe'
-          # ISCC.exe reports 0.0.0.0 in its file metadata. Query the loaded
-          # compiler engine with a minimal script and disable installer output.
-          $probe = @('[Setup]', 'AppName=VersionCheck', 'AppVersion=1', 'DefaultDirName={tmp}\VersionCheck') |
-            & $iscc /O- -
-          $probe
-          $pattern = '^Compiler engine version: .* ' + [regex]::Escape($version) + '(?: |$)'
-          if ($LASTEXITCODE -ne 0 -or !($probe -match $pattern)) {
-            throw "Could not confirm Inno Setup compiler version $version."
-          }
-          "INNO_SETUP_COMPILER=$iscc" >> $env:GITHUB_ENV
+        run: ./scripts/install-inno-ci.ps1
 
       - name: Restore
         run: dotnet restore YTMPresence.slnx
@@ -117,6 +92,10 @@ jobs:
 
       - name: Test
         run: dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --no-build
+
+      - name: Test Windows dialogs and tray in German and English
+        timeout-minutes: 5
+        run: dotnet run --project tests/windows/YTMPresence.Windows.Tests.csproj -c Release --no-build
 
       - name: Package release
         shell: pwsh
@@ -224,10 +203,12 @@ jobs:
           package-manager-cache: false
 
       - name: Lint packaged extension (web-ext)
+        env:
+          WEB_EXT_VERSION: ${{ needs.build-release.outputs.web-ext }}
         shell: pwsh
         run: |
           Expand-Archive -LiteralPath artifacts/release/YTMPresence-extension-firefox.zip -DestinationPath firefox
-          npx --yes web-ext@10.10.0 lint --source-dir firefox
+          npx --yes "web-ext@$env:WEB_EXT_VERSION" lint --source-dir firefox
 
   prepare-draft:
     name: Prepare draft for independent signing
