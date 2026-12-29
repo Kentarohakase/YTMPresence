@@ -180,3 +180,46 @@ test("an unreadable manifest only omits the extension version from the connectio
     socket.receive({ type: "YTM_TEST_RESULT", ok: true });
     assert.equal((await app.status()).connectionState, "connected");
 });
+
+test("recovery after a failed startup read restores paused tabs and connects once", async () => {
+    const app = await background({
+        storageReady: Promise.reject(new Error("storage detail")),
+        initialTabs: [[4, track("Restored", false)]]
+    });
+    const first = await app.status();
+    assert.equal(first.configLoaded, false);
+    assert.equal(first.lastError, "msgSettingsLoadFailed");
+    assert.equal(app.sockets.length, 0);
+    app.chrome.storage.local.get = async () => app.stored;
+    await Promise.all([app.status(), app.status()]);
+    await settle();
+    assert.equal(app.sockets.length, 1);
+    app.sockets[0].authenticate();
+    assert.deepEqual(app.sockets[0].playback.map((state) => state.title), ["Restored"]);
+});
+
+test("invalid saved field types leave the worker ready for corrected settings", async () => {
+    const app = await background({ token: 42 });
+    assert.equal((await app.status()).tokenConfigured, false);
+    app.chrome.storage.onChanged.emit({ securityToken: { newValue: "new" }, companionUrl: { newValue: 42 } }, "local");
+    await settle();
+    app.sockets[0].authenticate();
+    assert.equal(app.sockets[0].sent[0].token, "new");
+    assert.equal((await app.status()).connectionState, "connected");
+});
+
+test("a companion URL with login details is rejected without changing the saved connection", async () => {
+    const app = await background();
+    const result = await app.request({ type: "YTM_SAVE_AND_TEST", token: "new", companionUrl: "ws://user@localhost/ws" });
+    assert.equal(result.message, "errInvalidUrl");
+    assert.equal(app.stored.securityToken, "test-token");
+    assert.equal(app.sockets.length, 1);
+});
+
+test("seeking immediately after pausing sends the final position without another playback event", async () => {
+    const app = await background();
+    app.sockets[0].authenticate();
+    await app.state(1, track("Paused", false, { position: 15 }));
+    await app.state(1, track("Paused", false, { position: 40 }));
+    assert.deepEqual(app.sockets[0].playback.map((state) => state.position), [15, 40]);
+});

@@ -16,7 +16,8 @@
     function clampText(text) {
         if (!text || typeof text !== "string") return "";
         const trimmed = text.trim();
-        return trimmed.length > MAX_TEXT_LENGTH ? trimmed.slice(0, MAX_TEXT_LENGTH) : trimmed;
+        // A split emoji would make encodeURIComponent throw and suppress the track.
+        return trimmed.slice(0, MAX_TEXT_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
     }
 
     function getAudioElement() {
@@ -580,14 +581,14 @@
 
         const isAd = detectAd();
 
-        if (!title && !artist && lastGoodMetadata && (Date.now() - lastGoodMetadata.ts) < EMPTY_METADATA_GRACE_MS) {
+        if (!isAd && !title && !artist && lastGoodMetadata && (Date.now() - lastGoodMetadata.ts) < EMPTY_METADATA_GRACE_MS) {
             title = lastGoodMetadata.title;
             artist = lastGoodMetadata.artist;
             album = lastGoodMetadata.album;
-        }
-
-        if (title) {
+        } else if (title && !isAd) {
             lastGoodMetadata = { title, artist, album, ts: Date.now() };
+        } else if (isAd) {
+            lastGoodMetadata = null;
         }
 
         const shareUrl = buildShareUrl({

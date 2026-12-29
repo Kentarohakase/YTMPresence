@@ -41,9 +41,6 @@
   "labelLastUpdate": {
     "message": "Last update"
   },
-  "labelStatus": {
-    "message": "Status"
-  },
   "labelSecurityToken": {
     "message": "Security token"
   },
@@ -61,9 +58,6 @@
   },
   "btnRefresh": {
     "message": "Refresh"
-  },
-  "btnSave": {
-    "message": "Save"
   },
   "btnResetUrl": {
     "message": "Default URL"
@@ -128,21 +122,6 @@
   "connDisconnected": {
     "message": "Connection interrupted"
   },
-  "connReady": {
-    "message": "Ready"
-  },
-  "badgeSetup": {
-    "message": "Setup"
-  },
-  "badgeOnline": {
-    "message": "Online"
-  },
-  "badgeConnecting": {
-    "message": "Connecting"
-  },
-  "badgeOffline": {
-    "message": "Offline"
-  },
   "tokenSet": {
     "message": "set"
   },
@@ -158,29 +137,20 @@
   "msgTestFailed": {
     "message": "Check failed. Reopen options and check the connection."
   },
-  "msgSaved": {
-    "message": "Saved. Reload the YouTube Music tab if it was already open."
-  },
   "msgSettingsLoadFailed": {
-    "message": "Settings unavailable. Reload the extension and reopen options."
+    "message": "Could not load settings. Reopen the options page and try again."
   },
   "errTokenMissingInput": {
     "message": "Token missing. Copy it from the tray menu and paste it here."
   },
   "errInvalidUrl": {
-    "message": "Invalid companion URL. Allowed hosts are localhost or 127.0.0.1."
+    "message": "Use a local URL with localhost or 127.0.0.1 and no login details."
   },
   "testNoResponse": {
     "message": "No response from the companion. Is the tray app running and the URL correct?"
   },
   "testWsCreateFailed": {
     "message": "Could not create WebSocket. Check the companion URL."
-  },
-  "testUnexpected": {
-    "message": "Unexpected response from the companion."
-  },
-  "testNotRecognized": {
-    "message": "The companion did not recognize the connection test."
   },
   "testOk": {
     "message": "Companion connection confirmed. Check the presence in Discord."
@@ -190,9 +160,6 @@
   },
   "testUnreachable": {
     "message": "Companion not reachable. Start the tray app or check the URL."
-  },
-  "testClosedEarly": {
-    "message": "The connection closed before the test was answered."
   },
   "bgTokenMissing": {
     "message": "Token missing."
@@ -205,49 +172,6 @@
         "example": "ws://127.0.0.1:17373/ws"
       }
     }
-  },
-  "bgConnected": {
-    "message": "Connected to $url$.",
-    "placeholders": {
-      "url": {
-        "content": "$1",
-        "example": "ws://127.0.0.1:17373/ws"
-      }
-    }
-  },
-  "bgDisconnectedFrom": {
-    "message": "Disconnected from $url$.",
-    "placeholders": {
-      "url": {
-        "content": "$1",
-        "example": "ws://127.0.0.1:17373/ws"
-      }
-    }
-  },
-  "bgDisconnectReason": {
-    "message": "Disconnected ($code$): $reason$",
-    "placeholders": {
-      "code": {
-        "content": "$1",
-        "example": "1006"
-      },
-      "reason": {
-        "content": "$2",
-        "example": "n/a"
-      }
-    }
-  },
-  "bgWsError": {
-    "message": "WebSocket error at $url$.",
-    "placeholders": {
-      "url": {
-        "content": "$1",
-        "example": "ws://127.0.0.1:17373/ws"
-      }
-    }
-  },
-  "bgWsCreateFailed": {
-    "message": "Could not create WebSocket."
   },
   "bgCommandOk": {
     "message": "Command '$command$' executed.",
@@ -298,7 +222,7 @@
     "message": "Saved – token rejected. Copy the current token from the companion, then save and check again."
   },
   "msgSavedUnreachable": {
-    "message": "Saved – companion not reachable. Start the companion and try again; if needed, check the URL under Advanced settings."
+    "message": "Saved – companion unreachable. Start the companion and try again. If needed, check the URL under Advanced settings."
   },
   "msgSavedChanged": {
     "message": "Saved – settings have since changed. Check the current settings again."
@@ -325,19 +249,19 @@
     "message": "Each browser profile and each store or local installation has its own settings. Enable only one YTMPresence extension per profile. Reload existing YouTube Music tabs after switching extensions."
   },
   "hintTokenMissing": {
-    "message": "Copy the token in the companion, then save and check in options."
+    "message": "Copy the token from the companion. In the extension options, paste it and choose “Save and check”."
   },
   "hintConnecting": {
-    "message": "Connecting. Keep the companion running; the check takes up to four seconds."
+    "message": "Keep the companion running. The check takes up to four seconds."
   },
   "hintAuthenticating": {
     "message": "The companion is checking the saved token. Please wait."
   },
   "hintConnected": {
-    "message": "Companion connection confirmed. Check the visible presence in Discord."
+    "message": "Companion connected. Check your activity in Discord."
   },
   "hintNoTrack": {
-    "message": "Companion connected, no track data yet. Open YouTube Music or reload the existing tab and start a track."
+    "message": "Companion connected. Start a track in YouTube Music. Reload the tab if needed."
   },
   "hintRejected": {
     "message": "Token rejected. Copy the current token in the companion, then save and check in options."
@@ -373,7 +297,7 @@
     "message": "Saving settings and checking the connection…"
   },
   "msgUnsaved": {
-    "message": "Unsaved changes. The status describes the saved connection. Choose “Save and check” to apply these inputs."
+    "message": "Unsaved changes. The status shows the saved connection. Choose “Save and check” to apply your changes."
   },
   "msgSaveResultUnknown": {
     "message": "No save result received. Reopen options, review the settings, then save and check again."
@@ -382,16 +306,16 @@
     "message": "Copy diagnostics"
   },
   "msgDiagnosticsCopied": {
-    "message": "Diagnostics copied. They contain no token and no track titles."
+    "message": "Diagnostics copied without the token or track titles."
   },
   "msgDiagnosticsCopyFailed": {
     "message": "Copying failed. Select the text below and copy it by hand."
   },
   "compatOutdated": {
-    "message": "This companion is older than the version this extension was tested with. Update it for the latest fixes."
+    "message": "This extension was tested with a newer version of the companion. Update the companion."
   },
   "compatOutdatedUnknown": {
-    "message": "The companion does not report its version, so it is probably outdated. Update it for the latest fixes."
+    "message": "The companion did not report its version. Check for an update."
   },
   "linkReleases": {
     "message": "Open GitHub releases"
@@ -400,10 +324,10 @@
     "message": "Welcome to YTM Presence"
   },
   "welcomeIntro": {
-    "message": "This extension needs the free Windows companion app, because a browser cannot set Discord Rich Presence. Setup takes four steps:"
+    "message": "You need the free Windows companion app to show your current track in Discord."
   },
   "welcomeStepInstall": {
-    "message": "Install the companion app from the GitHub releases page."
+    "message": "Install the Windows app from GitHub."
   },
   "welcomeStepToken": {
     "message": "Copy the token from the companion's tray menu."
@@ -413,5 +337,8 @@
   },
   "welcomeStepMusic": {
     "message": "Open YouTube Music, start a track and check Discord."
+  },
+  "connUnavailable": {
+    "message": "Settings unavailable"
   }
 }

@@ -15,10 +15,10 @@
     "message": "Einstellungen werden geladen"
   },
   "optionsTitle": {
-    "message": "YTM Presence Einstellungen"
+    "message": "Einstellungen für YTM Presence"
   },
   "trackNone": {
-    "message": "Kein Track empfangen"
+    "message": "Noch kein Titel"
   },
   "trackNoneHint": {
     "message": "Öffne YouTube Music oder lade den vorhandenen Tab neu und starte einen Titel."
@@ -36,19 +36,16 @@
     "message": "Aktive URL"
   },
   "labelLastTrack": {
-    "message": "Letzter Track"
+    "message": "Letzter Titel"
   },
   "labelLastUpdate": {
-    "message": "Letztes Update"
-  },
-  "labelStatus": {
-    "message": "Status"
+    "message": "Zuletzt aktualisiert"
   },
   "labelSecurityToken": {
-    "message": "Security Token"
+    "message": "Sicherheitstoken"
   },
   "labelWebsocketUrl": {
-    "message": "WebSocket URL"
+    "message": "WebSocket-URL"
   },
   "btnTest": {
     "message": "Verbindung testen"
@@ -62,9 +59,6 @@
   "btnRefresh": {
     "message": "Aktualisieren"
   },
-  "btnSave": {
-    "message": "Speichern"
-  },
   "btnResetUrl": {
     "message": "Standard-URL"
   },
@@ -75,13 +69,13 @@
     "message": "ws://127.0.0.1:17373/ws"
   },
   "privacyNote": {
-    "message": "YTMPresence speichert Token und URL lokal im Browser. Playback-Daten werden nur an den lokalen Companion auf deinem Rechner gesendet."
+    "message": "YTMPresence speichert Token und URL in diesem Browserprofil. Die Erweiterung sendet Wiedergabedaten nur an den Companion auf deinem Rechner."
   },
   "ageJustNow": {
     "message": "gerade eben"
   },
   "ageSecondsAgo": {
-    "message": "vor $count$s",
+    "message": "vor $count$ s",
     "placeholders": {
       "count": {
         "content": "$1",
@@ -90,7 +84,7 @@
     }
   },
   "ageMinutesAgo": {
-    "message": "vor $count$m",
+    "message": "vor $count$ min",
     "placeholders": {
       "count": {
         "content": "$1",
@@ -99,7 +93,7 @@
     }
   },
   "ageHoursAgo": {
-    "message": "vor $count$h",
+    "message": "vor $count$ h",
     "placeholders": {
       "count": {
         "content": "$1",
@@ -123,25 +117,10 @@
     "message": "Companion verbunden"
   },
   "connConnecting": {
-    "message": "Verbindet"
+    "message": "Verbindungsaufbau"
   },
   "connDisconnected": {
     "message": "Verbindung unterbrochen"
-  },
-  "connReady": {
-    "message": "Bereit"
-  },
-  "badgeSetup": {
-    "message": "Setup"
-  },
-  "badgeOnline": {
-    "message": "Online"
-  },
-  "badgeConnecting": {
-    "message": "Verbinden"
-  },
-  "badgeOffline": {
-    "message": "Offline"
   },
   "tokenSet": {
     "message": "gesetzt"
@@ -150,37 +129,28 @@
     "message": "fehlt"
   },
   "msgTesting": {
-    "message": "Teste Verbindung…"
+    "message": "Verbindung wird geprüft …"
   },
   "msgStatusLoadFailed": {
-    "message": "Status nicht verfügbar. Lade die Extension neu und öffne die Optionen erneut."
+    "message": "Status nicht verfügbar. Lade die Erweiterung neu und öffne die Optionen noch einmal."
   },
   "msgTestFailed": {
     "message": "Prüfung fehlgeschlagen. Öffne die Optionen erneut und prüfe die Verbindung."
   },
-  "msgSaved": {
-    "message": "Gespeichert. Lade den YouTube-Music-Tab neu, falls er schon offen war."
-  },
   "msgSettingsLoadFailed": {
-    "message": "Einstellungen nicht verfügbar. Lade die Extension neu und öffne die Optionen erneut."
+    "message": "Die Einstellungen konnten nicht geladen werden. Öffne die Optionen noch einmal."
   },
   "errTokenMissingInput": {
     "message": "Token fehlt. Kopiere ihn aus dem Tray-Menü und füge ihn hier ein."
   },
   "errInvalidUrl": {
-    "message": "Ungültige Companion URL. Erlaubt sind localhost oder 127.0.0.1."
+    "message": "Verwende eine lokale URL mit localhost oder 127.0.0.1 ohne Anmeldedaten."
   },
   "testNoResponse": {
     "message": "Keine Antwort vom Companion. Läuft die Tray-App und ist die URL korrekt?"
   },
   "testWsCreateFailed": {
-    "message": "WebSocket konnte nicht erstellt werden. Prüfe die Companion URL."
-  },
-  "testUnexpected": {
-    "message": "Unerwartete Antwort vom Companion."
-  },
-  "testNotRecognized": {
-    "message": "Der Companion hat den Verbindungstest nicht erkannt."
+    "message": "WebSocket konnte nicht geöffnet werden. Prüfe die URL des Companions."
   },
   "testOk": {
     "message": "Companion-Verbindung bestätigt. Prüfe die Anzeige in Discord."
@@ -190,9 +160,6 @@
   },
   "testUnreachable": {
     "message": "Companion nicht erreichbar. Starte die Tray-App oder prüfe die URL."
-  },
-  "testClosedEarly": {
-    "message": "Verbindung wurde geschlossen, bevor der Test beantwortet wurde."
   },
   "bgTokenMissing": {
     "message": "Token fehlt."
@@ -206,51 +173,8 @@
       }
     }
   },
-  "bgConnected": {
-    "message": "Verbunden mit $url$.",
-    "placeholders": {
-      "url": {
-        "content": "$1",
-        "example": "ws://127.0.0.1:17373/ws"
-      }
-    }
-  },
-  "bgDisconnectedFrom": {
-    "message": "Getrennt von $url$.",
-    "placeholders": {
-      "url": {
-        "content": "$1",
-        "example": "ws://127.0.0.1:17373/ws"
-      }
-    }
-  },
-  "bgDisconnectReason": {
-    "message": "Getrennt ($code$): $reason$",
-    "placeholders": {
-      "code": {
-        "content": "$1",
-        "example": "1006"
-      },
-      "reason": {
-        "content": "$2",
-        "example": "n/a"
-      }
-    }
-  },
-  "bgWsError": {
-    "message": "WebSocket-Fehler bei $url$.",
-    "placeholders": {
-      "url": {
-        "content": "$1",
-        "example": "ws://127.0.0.1:17373/ws"
-      }
-    }
-  },
-  "bgWsCreateFailed": {
-    "message": "WebSocket konnte nicht erstellt werden."
-  },
   "bgCommandOk": {
-    "message": "Command '$command$' ausgeführt.",
+    "message": "Befehl „$command$“ ausgeführt.",
     "placeholders": {
       "command": {
         "content": "$1",
@@ -259,7 +183,7 @@
     }
   },
   "bgCommandFailed": {
-    "message": "Command '$command$' konnte nicht ausgeführt werden.",
+    "message": "Befehl „$command$“ fehlgeschlagen.",
     "placeholders": {
       "command": {
         "content": "$1",
@@ -268,7 +192,7 @@
     }
   },
   "bgCommandSent": {
-    "message": "Command '$command$' an YouTube Music gesendet.",
+    "message": "Befehl „$command$“ an YouTube Music gesendet.",
     "placeholders": {
       "command": {
         "content": "$1",
@@ -277,10 +201,10 @@
     }
   },
   "bgNoYtmTab": {
-    "message": "Kein YouTube Music Tab gefunden."
+    "message": "Kein Tab mit YouTube Music geöffnet."
   },
   "bgCommandRejected": {
-    "message": "YouTube Music Tab hat den Command nicht angenommen."
+    "message": "YouTube Music hat den Befehl nicht angenommen."
   },
   "connAuthenticating": {
     "message": "Token wird geprüft"
@@ -298,7 +222,7 @@
     "message": "Gespeichert – Token abgelehnt. Kopiere den aktuellen Token aus dem Companion und wähle erneut „Speichern und prüfen“."
   },
   "msgSavedUnreachable": {
-    "message": "Gespeichert – Companion nicht erreichbar. Starte den Companion und prüfe erneut; kontrolliere bei Bedarf die URL unter „Erweiterte Einstellungen“."
+    "message": "Gespeichert – Companion nicht erreichbar. Starte den Companion und prüfe die Verbindung erneut. Kontrolliere bei Bedarf die URL unter „Erweiterte Einstellungen“."
   },
   "msgSavedChanged": {
     "message": "Gespeichert – Einstellungen wurden inzwischen geändert. Prüfe die aktuellen Einstellungen erneut."
@@ -322,22 +246,22 @@
     "message": "Starte den Companion, kopiere dort den Token und füge ihn hier ein. Wähle anschließend „Speichern und prüfen“."
   },
   "installationScopeHint": {
-    "message": "Jedes Browserprofil und jede Store- oder lokale Installation hat eigene Einstellungen. Aktiviere nur eine YTMPresence-Extension je Profil. Lade nach einem Extension-Wechsel vorhandene YouTube-Music-Tabs neu."
+    "message": "Jedes Browserprofil hat eigene Einstellungen. Aktiviere pro Profil nur eine Version der Erweiterung. Wenn du zwischen der Store-Version und einer lokalen Kopie wechselst, lade offene YouTube-Music-Tabs neu."
   },
   "hintTokenMissing": {
     "message": "Kopiere den Token im Companion und wähle in den Optionen „Speichern und prüfen“."
   },
   "hintConnecting": {
-    "message": "Verbindung wird aufgebaut. Lass den Companion geöffnet; die Prüfung dauert höchstens vier Sekunden."
+    "message": "Lass den Companion geöffnet. Die Prüfung dauert bis zu vier Sekunden."
   },
   "hintAuthenticating": {
     "message": "Der Companion prüft den gespeicherten Token. Warte bitte kurz."
   },
   "hintConnected": {
-    "message": "Companion-Verbindung bestätigt. Prüfe die sichtbare Presence in Discord."
+    "message": "Companion verbunden. Prüfe die Anzeige in Discord."
   },
   "hintNoTrack": {
-    "message": "Companion verbunden, noch keine Trackdaten. Öffne YouTube Music oder lade den vorhandenen Tab neu und starte einen Titel."
+    "message": "Companion verbunden. Starte einen Titel in YouTube Music. Lade bei Bedarf den Tab neu."
   },
   "hintRejected": {
     "message": "Token abgelehnt. Kopiere den aktuellen Token im Companion und wähle in den Optionen „Speichern und prüfen“."
@@ -346,7 +270,7 @@
     "message": "Verbindung unterbrochen. Starte den Companion und prüfe erneut. Kontrolliere bei Bedarf die URL unter „Erweiterte Einstellungen“."
   },
   "labelExtensionVersion": {
-    "message": "Extension-Version"
+    "message": "Version der Erweiterung"
   },
   "labelCompanionVersion": {
     "message": "Companion-Version"
@@ -355,7 +279,7 @@
     "message": "Installationsart"
   },
   "installLocal": {
-    "message": "Lokal/entpackt"
+    "message": "Lokal entpackt"
   },
   "installPackage": {
     "message": "Paketinstallation"
@@ -382,16 +306,16 @@
     "message": "Diagnose kopieren"
   },
   "msgDiagnosticsCopied": {
-    "message": "Diagnose kopiert. Sie enthält weder Token noch Tracktitel."
+    "message": "Diagnose ohne Token und Musiktitel kopiert."
   },
   "msgDiagnosticsCopyFailed": {
     "message": "Kopieren fehlgeschlagen. Markiere den Text darunter und kopiere ihn von Hand."
   },
   "compatOutdated": {
-    "message": "Dieser Companion ist älter als die Version, mit der diese Extension getestet wurde. Aktualisiere ihn für die neuesten Fehlerbehebungen."
+    "message": "Diese Erweiterung wurde mit einer neueren Version des Companions getestet. Aktualisiere den Companion."
   },
   "compatOutdatedUnknown": {
-    "message": "Der Companion meldet keine Version und ist daher vermutlich veraltet. Aktualisiere ihn für die neuesten Fehlerbehebungen."
+    "message": "Der Companion meldet keine Version. Prüfe, ob ein Update verfügbar ist."
   },
   "linkReleases": {
     "message": "GitHub-Releases öffnen"
@@ -400,10 +324,10 @@
     "message": "Willkommen bei YTM Presence"
   },
   "welcomeIntro": {
-    "message": "Diese Extension braucht die kostenlose Companion-App für Windows, weil ein Browser Discord Rich Presence nicht setzen kann. Die Einrichtung hat vier Schritte:"
+    "message": "Damit Discord deinen aktuellen Titel anzeigen kann, brauchst du die kostenlose Companion-App für Windows."
   },
   "welcomeStepInstall": {
-    "message": "Installiere die Companion-App von der GitHub-Releases-Seite."
+    "message": "Installiere die Windows-App von GitHub."
   },
   "welcomeStepToken": {
     "message": "Kopiere den Token im Tray-Menü des Companions."
@@ -413,5 +337,8 @@
   },
   "welcomeStepMusic": {
     "message": "Öffne YouTube Music, starte einen Titel und prüfe die Anzeige in Discord."
+  },
+  "connUnavailable": {
+    "message": "Einstellungen nicht verfügbar"
   }
 }

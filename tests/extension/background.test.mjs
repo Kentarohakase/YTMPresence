@@ -290,3 +290,17 @@ test("a failing tab creation during install is contained", async () => {
     await Promise.all(app.chrome.runtime.onInstalled.emit({ reason: "install" }));
     assert.equal((await app.status()).tokenConfigured, false);
 });
+
+test("a late failed delivery cannot overwrite feedback for a new selection", async () => {
+    const app = await background();
+    await app.state(1, track("Old"));
+    await app.state(2, track("Next"));
+    let finish;
+    app.chrome.tabs.sendMessage = () => new Promise((resolve) => { finish = resolve; });
+    await app.command();
+    await app.remove(1);
+    finish({ ok: false });
+    await settle();
+    assert.equal((await app.status()).selectedTabId, 2);
+    assert.equal((await app.status()).lastError, "");
+});

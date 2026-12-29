@@ -18,7 +18,6 @@ let activeCompanionUrl = "";
 let lastSentKey = "";
 let lastSentAt = 0;
 let pendingPayload = null;
-let lastPayload = null;
 let lastReceivedStateAt = 0;
 let lastStatePreview = null;
 const tabStates = new Map();
@@ -45,7 +44,7 @@ function t(key, subs) {
 }
 
 function normalizeCompanionUrl(value) {
-    let raw = (value || "").trim();
+    let raw = typeof value === "string" ? value.trim() : "";
     if (!raw) return "";
 
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
@@ -59,6 +58,7 @@ function normalizeCompanionUrl(value) {
         if (url.protocol === "https:") url.protocol = "wss:";
 
         if (url.protocol !== "ws:" && url.protocol !== "wss:") return "";
+        if (url.username || url.password) return "";
 
         const host = url.hostname.toLowerCase();
         if (host !== "127.0.0.1" && host !== "localhost") return "";
@@ -164,7 +164,7 @@ async function loadConfig() {
         companionUrl: ""
     });
 
-    cachedToken = (result.securityToken || "").trim();
+    cachedToken = typeof result.securityToken === "string" ? result.securityToken.trim() : "";
     const customUrl = normalizeCompanionUrl(result.companionUrl);
     companionWsUrls = customUrl ? [customUrl] : [...DEFAULT_COMPANION_WS_URLS];
     configLoaded = true;
@@ -183,12 +183,12 @@ async function loadConfig() {
 async function ensureConfigLoaded() {
     if (configLoaded) return;
 
-    configLoadPromise ||= loadConfig();
-    try {
-        await configLoadPromise;
-    } finally {
-        configLoadPromise = null;
-    }
+    // A later status request can be the first successful read after startup.
+    configLoadPromise ||= loadConfig().then(() => {
+        connect();
+        void restoreTabStates();
+    }).finally(() => { configLoadPromise = null; });
+    await configLoadPromise;
 }
 
 function queueConfigWork(work) {
@@ -213,7 +213,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
     queueConfigWork(async () => {
         await ensureConfigLoaded();
         const settings = await chrome.storage.local.get({ securityToken: "", companionUrl: "" });
-        applyConfig((settings.securityToken || "").trim(), normalizeCompanionUrl(settings.companionUrl));
+        const token = typeof settings.securityToken === "string" ? settings.securityToken.trim() : "";
+        applyConfig(token, normalizeCompanionUrl(settings.companionUrl));
     }).catch(() => { lastError = t("msgSettingsLoadFailed"); });
 });
 
@@ -249,12 +250,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "YTM_GET_STATUS") {
         ensureConfigLoaded()
             .then(() => sendResponse(getRuntimeStatus()))
-            .catch((error) => {
-                sendResponse({
-                    ...getRuntimeStatus(),
-                    lastError: `${t("msgStatusLoadFailed")} ${error?.message || error}`
-                });
-            });
+            .catch(() => sendResponse({ ...getRuntimeStatus(), lastError: t("msgSettingsLoadFailed") }));
         return true;
     }
 
@@ -267,12 +263,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ensureConfigLoaded()
             .then(() => testConnection())
             .then((result) => sendResponse(result))
-            .catch((error) => {
-                sendResponse({
-                    ok: false,
-                    message: `${t("msgTestFailed")} ${error?.message || error}`
-                });
-            });
+            .catch(() => sendResponse({ ok: false, message: t("msgTestFailed") }));
         return true;
     }
 
@@ -280,6 +271,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!isYtmSender(sender) || sender.tab.id !== selectedTabId) return false;
         const ok = Boolean(message.ok);
         const command = clampText(message.command, "unknown");
+        if (!isAllowedCommand(command)) return false;
         lastStatusMessage = ok
             ? t("bgCommandOk", [command])
             : t("bgCommandFailed", [command]);
@@ -359,7 +351,6 @@ function selectPlaybackTab() {
     selectedTabId = nextId;
     lastSentKey = "";
     pendingPayload = null;
-    lastPayload = null;
     lastStatePreview = null;
     lastReceivedStateAt = 0;
 }
@@ -395,7 +386,6 @@ async function sendSelectedState() {
     if (!state) return;
     const { payload, receivedAt } = state;
     rememberState(payload, receivedAt);
-    lastPayload = payload;
 
     if (!cachedToken) {
         if (!missingTokenLogged) {
@@ -412,6 +402,7 @@ async function sendSelectedState() {
 function buildPayloadKey(payload) {
     return [
         payload.isPlaying,
+        payload.isPlaying ? null : payload.position,
         payload.title,
         payload.artist,
         payload.album,
@@ -621,8 +612,9 @@ async function handleCompanionMessage(socket, data) {
     if (!socketAuthenticated || message?.type !== "YTM_COMMAND") return;
     const command = clampText(message.command);
     if (!isAllowedCommand(command)) return;
+    const tabId = selectedTabId;
     const result = await forwardCommandToSelectedTab(command);
-    if (webSocket !== socket) return;
+    if (webSocket !== socket || tabId !== selectedTabId) return;
     lastStatusMessage = result.ok ? t("bgCommandSent", [command]) : result.message;
     if (!result.ok) lastError = result.message;
 }
@@ -677,9 +669,6 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     }
 });
 
-ensureConfigLoaded().then(async () => {
-    connect();
-    await restoreTabStates();
-}).catch((error) => {
-    console.warn(`[YTM Bridge] Config could not be loaded: ${error?.message || error}`);
+ensureConfigLoaded().catch(() => {
+    console.warn("[YTM Bridge] Could not load the saved settings.");
 });

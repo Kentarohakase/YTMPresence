@@ -16,7 +16,7 @@ async function surface(name, { language = "en", installType = "development", met
     const clipboard = [];
     const state = { clipboardError };
     const context = vm.createContext({
-        URLSearchParams, location: { search: welcome ? "?welcome=1" : "" },
+        URL, URLSearchParams, location: { search: welcome ? "?welcome=1" : "" },
         navigator: { userAgent: "TestBrowser/1.0", clipboard: { writeText: async (text) => {
             if (state.clipboardError) throw new Error("Denied");
             clipboard.push(text);
@@ -242,5 +242,46 @@ test("the setup guide points to the releases page and every link is an https add
             assert.match(href, /^https:\/\/github\.com\/Kentarohakase\/YTMPresence\/releases\/latest$/);
         }
         for (const [tag] of html.matchAll(/<a\b[^>]*>/g)) assert.match(tag, /rel="noopener noreferrer"/);
+    }
+});
+
+test("German and English use the same messages and placeholder positions", () => {
+    const catalog = (language) => {
+        const messages = JSON.parse(extensionScript(`_locales/${language}/messages.json`));
+        const result = {};
+        for (const [key, { message, placeholders = {} }] of Object.entries(messages)) {
+            assert.ok(message.trim(), `${language}: ${key}`);
+            const fields = [...message.matchAll(/\$(\w+)\$/g)].map((match) => match[1]);
+            assert.deepEqual([...new Set(fields)].sort(), Object.keys(placeholders).sort(), `${language}: ${key}`);
+            result[key] = Object.fromEntries(Object.entries(placeholders).map(([field, value]) => {
+                assert.match(value.content, /^\$[1-9]$/);
+                return [field, value.content];
+            }));
+        }
+        return result;
+    };
+    assert.deepEqual(catalog("de"), catalog("en"));
+});
+
+test("the options page masks the saved token", () => {
+    assert.match(extensionScript("options.html"), /<input\b(?=[^>]*id="token")(?=[^>]*type="password")/);
+});
+
+test("a failed settings read does not tell users their token is missing", async () => {
+    for (const name of ["popup", "options"]) {
+        const ui = await surface(name, { status: { configLoaded: false, tokenConfigured: false } });
+        assert.equal(ui.dom.stateBadge.textContent, ui.messages.connUnavailable.message);
+        assert.equal(ui.dom.tokenText.textContent, "-");
+        assert.equal(ui.dom.subtitle.textContent, ui.messages.msgSettingsLoadFailed.message);
+    }
+});
+
+test("reports omit custom paths and query parameters from active and fallback URLs", async () => {
+    const url = "ws://localhost:18111/private-path?key=private-value";
+    for (const status of [{ activeCompanionUrl: url }, { companionUrls: [url] }]) {
+        const ui = await surface("popup", { status });
+        await ui.dom.diagnosticsButton.listeners.click();
+        assert.match(ui.clipboard[0], /Companion URL: ws:\/\/localhost:18111\//);
+        assert.doesNotMatch(ui.clipboard[0], /private/);
     }
 });

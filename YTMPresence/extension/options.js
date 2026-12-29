@@ -27,9 +27,14 @@ async function refreshStatus() {
     }
 }
 async function load() {
-    const result = await chrome.storage.local.get({ securityToken: "", companionUrl: "" });
-    tokenInput.value = result.securityToken || "";
-    companionUrlInput.value = result.companionUrl || "";
+    setBusy(true);
+    try {
+        const result = await chrome.storage.local.get({ securityToken: "", companionUrl: "" });
+        tokenInput.value = typeof result.securityToken === "string" ? result.securityToken : "";
+        companionUrlInput.value = typeof result.companionUrl === "string" ? result.companionUrl : "";
+    } finally {
+        setBusy(false);
+    }
     await refreshStatus();
 }
 document.getElementById("setupForm").addEventListener("submit", async (event) => {

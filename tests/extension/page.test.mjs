@@ -200,3 +200,37 @@ test("a visible advertisement publishes even without a track title", async () =>
     assert.equal(app.state().isAd, true);
     assert.equal(app.state().title, "");
 });
+
+test("the title limit cannot split an emoji and break the search link", async () => {
+    const title = "A".repeat(255);
+    const app = page({ metadata: { title: title + "🎧" } });
+    await app.time.advance(250);
+    assert.equal(app.state().title, title);
+    assert.equal(new URL(app.state().shareUrl).searchParams.get("q"), title);
+});
+
+test("the metadata grace period ends five seconds after the last real title", async () => {
+    const app = page();
+    await app.time.advance(250);
+    app.navigator.mediaSession.metadata = null;
+    await app.time.advance(4999);
+    app.player.currentTime = 31;
+    app.mediaEvents.get("seeked")();
+    await app.time.advance(0);
+    assert.equal(app.state().position, 31);
+    await app.time.advance(1);
+    app.player.currentTime = 65;
+    app.mediaEvents.get("seeked")();
+    await app.time.advance(0);
+    assert.equal(app.state().position, 31);
+});
+
+test("an ad cannot borrow the previous song title", async () => {
+    const app = page();
+    await app.time.advance(250);
+    app.navigator.mediaSession.metadata = null;
+    app.elements.set(".ad-showing", [visible()]);
+    await app.time.advance(1000);
+    assert.equal(app.state().title, "");
+    assert.equal(app.state().isAd, true);
+});

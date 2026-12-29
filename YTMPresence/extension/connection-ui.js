@@ -10,8 +10,10 @@ function formatAge(timestamp) {
 }
 
 function renderConnectionStatus(status) {
-    const state = !status?.tokenConfigured ? "missing" : status.connectionState;
+    const unavailable = !status || status.configLoaded === false;
+    const state = unavailable ? "unavailable" : !status.tokenConfigured ? "missing" : status.connectionState;
     const labels = {
+        unavailable: ["connUnavailable", "err", "msgSettingsLoadFailed"],
         missing: ["connTokenMissing", "err", "hintTokenMissing"],
         connecting: ["connConnecting", "warn", "hintConnecting"],
         authenticating: ["connAuthenticating", "warn", "hintAuthenticating"],
@@ -25,7 +27,7 @@ function renderConnectionStatus(status) {
     badge.textContent = t(label);
     document.getElementById("connectionText").textContent = t(label);
     document.getElementById("subtitle").textContent = t(hint);
-    document.getElementById("tokenText").textContent = t(status?.tokenConfigured ? "tokenSet" : "tokenMissingShort");
+    document.getElementById("tokenText").textContent = unavailable ? "-" : t(status.tokenConfigured ? "tokenSet" : "tokenMissingShort");
     document.getElementById("lastUpdateText").textContent = formatAge(status?.lastReceivedStateAt);
     document.getElementById("companionVersion").textContent = status?.companionVersion || t("versionNotReported");
     const urlElement = document.getElementById("activeUrlText") || document.getElementById("urlText");
@@ -47,8 +49,7 @@ async function renderInstallationMetadata() {
     installationElement.textContent = t("installUnknown");
     try { versionElement.textContent = chrome.runtime.getManifest().version || t("versionNotReported"); } catch { /* informational */ }
     try {
-        const info = await chrome.management.getSelf();
-        const key = { development: "installLocal", normal: "installPackage", admin: "installManaged" }[info?.installType];
+        const key = { development: "installLocal", normal: "installPackage", admin: "installManaged" }[await readInstallType()];
         installationElement.textContent = t(key || "installUnknown");
     } catch { /* Metadata failure must not prevent connecting. */ }
 }
@@ -89,12 +90,23 @@ async function readInstallType() {
     }
 }
 
-// Plain-text report for bug reports. It never includes the token, track titles or artists.
+function diagnosticEndpoint(value) {
+    try {
+        const url = new URL(value);
+        if (!["ws:", "wss:"].includes(url.protocol) || !["localhost", "127.0.0.1"].includes(url.hostname)) return "-";
+        return url.origin + (url.pathname === "/ws" ? "/ws" : "/…");
+    } catch {
+        return "-";
+    }
+}
+
+// Keep custom paths and query parameters out of reports shared with others.
 function buildDiagnosticsReport(status, env = {}) {
     const track = !status?.lastState?.title ? "none"
         : status.lastState.isAd ? "ad"
         : status.lastState.isPlaying ? "playing" : "paused";
-    const companionUrl = status?.activeCompanionUrl || (status?.companionUrls || []).join(", ") || "-";
+    const companionUrl = status?.activeCompanionUrl ? diagnosticEndpoint(status.activeCompanionUrl)
+        : status?.companionUrls?.map(diagnosticEndpoint).join(", ") || "-";
     return [
         "YTMPresence extension diagnostics",
         "Created: " + formatTimestamp(env.now),
@@ -103,7 +115,7 @@ function buildDiagnosticsReport(status, env = {}) {
         "Browser: " + (env.userAgent || "unknown"),
         "Browser language: " + (env.language || "unknown"),
         "Connection: " + (status?.connectionState || "unknown"),
-        "Token configured: " + (status?.tokenConfigured ? "yes" : "no"),
+        "Token configured: " + (status?.configLoaded === false ? "unknown" : status?.tokenConfigured ? "yes" : "no"),
         "Companion version: " + (status?.companionVersion || "not reported"),
         "Companion URL: " + companionUrl,
         "Last error: " + (status?.lastError || "-"),
