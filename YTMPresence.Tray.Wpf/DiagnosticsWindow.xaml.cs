@@ -120,23 +120,13 @@ public partial class DiagnosticsWindow : Window
       seconds = 0;
 
     var ts = TimeSpan.FromSeconds(seconds);
-    return ts.Hours > 0
-        ? $"{ts.Hours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+    return ts.TotalHours >= 1
+        ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
         : $"{ts.Minutes}:{ts.Seconds:D2}";
   }
 
   private static string AgeText(DateTimeOffset? value)
-  {
-    if (value is null)
-      return UiText.DiagNever;
-
-    var age = DateTimeOffset.UtcNow - value.Value;
-    if (age < TimeSpan.FromSeconds(5)) return UiText.DiagJustNow;
-    if (age < TimeSpan.FromMinutes(1)) return $"{(int)age.TotalSeconds}s";
-    if (age < TimeSpan.FromHours(1)) return $"{(int)age.TotalMinutes}m";
-    if (age < TimeSpan.FromDays(1)) return $"{(int)age.TotalHours}h";
-    return $"{(int)age.TotalDays}d";
-  }
+      => value is { } time ? UiText.AgeText(DateTimeOffset.UtcNow - time) : UiText.DiagNever;
 
   /// <summary>
   /// Beschreibt den letzten erfolgreichen Update-Check und weist auf einen
@@ -152,7 +142,7 @@ public partial class DiagnosticsWindow : Window
       return UiText.DiagUpdateCheckNever + suffix;
 
     var age = DateTimeOffset.UtcNow - lastSuccessUtc.Value;
-    var text = UiText.DiagUpdateCheckLastSuccess(AgeText(lastSuccessUtc));
+    var text = UiText.DiagUpdateCheckLastSuccess(UiText.AgeText(age));
 
     if (age >= TimeSpan.FromDays(14))
       text += UiText.DiagUpdateCheckStale;

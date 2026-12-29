@@ -49,8 +49,10 @@
                                        AutomationProperties.Name="{x:Static tw:UiText.LabelSecurityToken}"
                                        VerticalAlignment="Center" />
                             <Button x:Name="CopyTokenButton" Content="{x:Static tw:UiText.ButtonCopy}"
+                                    AutomationProperties.Name="{x:Static tw:UiText.CopyToken}"
                                     Click="CopyTokenButton_Click" />
                             <Button x:Name="GenerateTokenButton" Content="{x:Static tw:UiText.ButtonNew}"
+                                    AutomationProperties.Name="{x:Static tw:UiText.GenerateNewToken}"
                                     Click="GenerateTokenButton_Click" />
                         </WrapPanel>
                     </Grid>

@@ -34,7 +34,7 @@
                         <TextBlock x:Name="SecurityTokenBox" Text="••••••••" Margin="0,4,8,4"
                                    AutomationProperties.Name="{x:Static tw:UiText.LabelSecurityToken}"
                                    VerticalAlignment="Center" />
-                        <Button x:Name="CopyTokenButton" Content="{x:Static tw:UiText.OnboardingCopyTokenButton}" Click="CopyTokenButton_Click" />
+                        <Button x:Name="CopyTokenButton" Content="{x:Static tw:UiText.CopyToken}" Click="CopyTokenButton_Click" />
                     </WrapPanel>
                 </GroupBox>
 

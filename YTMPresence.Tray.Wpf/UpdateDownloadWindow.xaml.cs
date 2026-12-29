@@ -30,7 +30,7 @@ public partial class UpdateDownloadWindow : Window
     _update = update;
     _settings = settings;
 
-    SummaryText.Text = CanDownloadUpdate()
+    SummaryText.Text = CanDownloadUpdate(_update)
       ? UiText.UpdateSummary(_update.LatestVersion)
       : UiText.UpdateAvailable(_update.LatestVersion);
     SetupFileText.Text = _update.SetupAssetName ?? "";
@@ -39,15 +39,19 @@ public partial class UpdateDownloadWindow : Window
     ResetButtons();
     if (!UpdateDownloadService.IsSigningConfigured)
       SetStatus(UiText.UpdateNoSigningKey, isError: true);
-    else if (!CanDownloadUpdate())
-      SetStatus(string.IsNullOrWhiteSpace(_update.ChecksumsDownloadUrl)
-        ? UiText.UpdateNoChecksumsAsset
-        : UiText.UpdateNoSetupAsset, isError: true);
+    else if (!CanDownloadUpdate(_update))
+      SetStatus(string.IsNullOrWhiteSpace(_update.SetupDownloadUrl)
+        ? UiText.UpdateNoSetupAsset
+        : UiText.UpdateNoChecksumsAsset, isError: true);
   }
 
   private async void InstallButton_Click(object sender, RoutedEventArgs e)
   {
     await StartUpdateOperationAsync(startInstaller: true);
+    // A window closed during launch may still be waiting on the operation.
+    // Finish it before requesting shutdown to avoid waiting on ourselves.
+    if (_setupStarted && System.Windows.Application.Current is App app)
+      await app.RequestExitAsync();
   }
 
   private async void DownloadOnlyButton_Click(object sender, RoutedEventArgs e)
@@ -76,7 +80,7 @@ public partial class UpdateDownloadWindow : Window
   /// <summary>Behandelt alle Fehler selbst; die aufrufenden Eventhandler bleiben dadurch sicher.</summary>
   private async Task RunUpdateAsync(bool startInstaller)
   {
-    if (_isBusy || _setupStarted || !CanDownloadUpdate())
+    if (_isBusy || _setupStarted || !CanDownloadUpdate(_update))
       return;
 
     _isBusy = true;
@@ -130,24 +134,18 @@ public partial class UpdateDownloadWindow : Window
       // Kurz anzeigen lassen, dann die App regulär beenden: Der Installer
       // muss die laufende Instanz dann nicht mehr beenden.
       await Task.Delay(TimeSpan.FromSeconds(1.5));
-      System.Windows.Application.Current.Shutdown();
     }
     catch (OperationCanceledException)
     {
       DiscardDownload();
       SetStatus(UiText.UpdateStatusCancelled, isError: true);
     }
-    catch (Exception ex) when (ex is UpdateSecurityException or UpdateDownloadException)
-    {
-      Logger.Error(ex, "Update download or verification failed.");
-      DiscardDownload();
-      SetStatus(UiText.UpdateStatusFailed(ex.Message), isError: true);
-    }
     catch (Exception ex)
     {
-      Logger.Error(ex, "Unexpected update failure.");
+      Logger.Error($"Update {(startInstaller ? "launch" : "download")} failed ({ex.GetType().Name}).");
       DiscardDownload();
-      SetStatus(UiText.UpdateStatusFailed(ex.Message), isError: true);
+      SetStatus(ex is UpdateSecurityException ? UiText.UpdateVerificationFailed
+          : startInstaller ? UiText.UpdateLaunchFailed : UiText.UpdateDownloadFailed, isError: true);
     }
     finally
     {
@@ -177,11 +175,11 @@ public partial class UpdateDownloadWindow : Window
     using var process = Process.Start(startInfo);
     if (process is null)
     {
-      Logger.Warn($"Setup launch returned no process handle: {setupPath}");
+      Logger.Warn("Setup launch returned no process handle.");
       return false;
     }
 
-    Logger.Info($"Started update setup process {process.Id}: {setupPath}");
+    Logger.Info($"Started update setup process {process.Id}.");
     return true;
   }
 
@@ -193,14 +191,14 @@ public partial class UpdateDownloadWindow : Window
     }
     catch (Exception ex)
     {
-      Logger.Error(ex, $"Error opening release URL: {_update.ReleaseUrl}");
+      Logger.Error($"Could not open the release page ({ex.GetType().Name}).");
       SetStatus(UiText.UpdateOpenReleaseFailed, isError: true);
     }
   }
 
   private void CancelButton_Click(object sender, RoutedEventArgs e)
   {
-    if (_isBusy && _downloadCts is { IsCancellationRequested: false })
+    if (_isBusy && !_setupStarted && _downloadCts is { IsCancellationRequested: false })
     {
       _downloadCts.Cancel();
       return;
@@ -229,9 +227,8 @@ public partial class UpdateDownloadWindow : Window
 
   public async Task CancelAndCleanupAsync()
   {
-    // Shutdown() wird nach erfolgreichem Start innerhalb von RunUpdateAsync
-    // aufgerufen. Auf genau diese Task zu warten würde den Shutdown zyklisch
-    // blockieren; der Launch-Lock ist zu diesem Zeitpunkt bereits freigegeben.
+    // Nach dem Start ist die Dateisperre bereits freigegeben. Der Installer
+    // muss nicht auf die verbleibende Anzeigezeit des Status warten.
     if (_setupStarted)
     {
       DisposePackage();
@@ -250,7 +247,7 @@ public partial class UpdateDownloadWindow : Window
       }
       catch (Exception ex)
       {
-        Logger.Warn($"Update operation did not finish cleanly during shutdown: {ex.Message}");
+        Logger.Warn($"Update operation did not finish cleanly during shutdown ({ex.GetType().Name}).");
       }
     }
 
@@ -265,7 +262,7 @@ public partial class UpdateDownloadWindow : Window
     }
     catch (Exception ex)
     {
-      Logger.Warn($"Update package cleanup failed: {ex.Message}");
+      Logger.Warn($"Update package cleanup failed ({ex.GetType().Name}).");
     }
 
     _package = null;
@@ -313,17 +310,17 @@ public partial class UpdateDownloadWindow : Window
 
   private void ResetButtons()
   {
-    var canDownload = CanDownloadUpdate();
+    var canDownload = CanDownloadUpdate(_update);
     InstallButton.IsEnabled = canDownload && _package is not null;
     DownloadOnlyButton.IsEnabled = canDownload && _package is null;
     OpenReleaseButton.IsEnabled = true;
     CancelButton.Content = UiText.ButtonClose;
   }
 
-  private bool CanDownloadUpdate()
-    => UpdateDownloadService.IsSigningConfigured &&
-       !string.IsNullOrWhiteSpace(_update.SetupDownloadUrl) &&
-       !string.IsNullOrWhiteSpace(_update.ChecksumsDownloadUrl);
+  internal static bool CanDownloadUpdate(UpdateCheckResult update)
+    => update.IsUpdateAvailable && UpdateDownloadService.IsSigningConfigured &&
+       !string.IsNullOrWhiteSpace(update.SetupDownloadUrl) &&
+       !string.IsNullOrWhiteSpace(update.ChecksumsDownloadUrl);
 
   private void SetStatus(string text, bool isError)
   {
@@ -331,5 +328,6 @@ public partial class UpdateDownloadWindow : Window
     StatusText.Foreground = isError
         ? System.Windows.Media.Brushes.Firebrick
         : System.Windows.Media.Brushes.DarkGreen;
+    StatusText.BringIntoView();
   }
 }

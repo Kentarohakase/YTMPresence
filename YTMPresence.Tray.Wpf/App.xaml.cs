@@ -39,7 +39,6 @@ public partial class App : System.Windows.Application
   private ToolStripMenuItem? _lastTrackItem;
   private ToolStripMenuItem? _securityItem;
 
-  private ToolStripMenuItem? _autostartItem;
   private ToolStripMenuItem? _onlyShowWhenPlayingItem;
   private readonly Dictionary<AdBehavior, ToolStripMenuItem> _adItems = new();
   private ToolStripMenuItem? _showInDiscordItem;
@@ -89,11 +88,11 @@ public partial class App : System.Windows.Application
 
       System.Windows.MessageBox.Show(
           UiText.AlreadyRunningMessage,
-          UiText.AlreadyRunningTitle,
+          UiText.AppName,
           MessageBoxButton.OK,
           MessageBoxImage.Information);
 
-      Shutdown();
+      await RequestExitAsync();
       return;
     }
 
@@ -110,6 +109,7 @@ public partial class App : System.Windows.Application
 
       _server = new CompanionServer(_settings);
       await StartServerSafeAsync(_server);
+      if (_isExiting) return;
 
       _statusTimer = new DispatcherTimer(
           TimeSpan.FromSeconds(1),
@@ -132,26 +132,49 @@ public partial class App : System.Windows.Application
 
       System.Windows.MessageBox.Show(
           UiText.StartupErrorMessage,
-          UiText.StartupErrorTitle,
+          UiText.AppName,
           MessageBoxButton.OK,
           MessageBoxImage.Error);
 
+      await RequestExitAsync();
+    }
+  }
+
+  // WPF does not await OnExit. Keep the dispatcher running until the last
+  // download has unwound and the server has released its listener.
+  internal async Task RequestExitAsync()
+  {
+    if (_isExiting) return;
+    Logger.Info("App is shutting down.");
+    _isExiting = true;
+
+    try
+    {
+      _statusTimer?.Stop();
+      if (_trayIcon is not null) _trayIcon.Visible = false;
+      foreach (Window window in Windows)
+        window.IsEnabled = false;
+
+      await StopServicesAsync();
+    }
+    finally
+    {
       Shutdown();
     }
   }
 
-  protected override async void OnExit(ExitEventArgs e)
+  private async Task StopServicesAsync()
   {
-    Logger.Info("App is shutting down.");
-    _isExiting = true;
-
-    try { _statusTimer?.Stop(); } catch { }
-    _trayIcon?.ContextMenuStrip?.Dispose();
-    _trayIcon?.Dispose();
-
-    if (_updateDownloadWindow is not null)
-      await _updateDownloadWindow.CancelAndCleanupAsync();
-    await _updateCleanupTask;
+    try
+    {
+      if (_updateDownloadWindow is not null)
+        await _updateDownloadWindow.CancelAndCleanupAsync();
+      await _updateCleanupTask;
+    }
+    catch (Exception ex)
+    {
+      Logger.Warn($"Update cleanup failed during shutdown ({ex.GetType().Name}).");
+    }
 
     await _serverLifecycleGate.WaitAsync();
     try
@@ -169,7 +192,20 @@ public partial class App : System.Windows.Application
     {
       _serverLifecycleGate.Release();
     }
+  }
 
+  protected override void OnExit(ExitEventArgs e)
+  {
+    // Windows can end the session directly. Start cancellation if necessary
+    // and release the thread-owned mutex before the dispatcher exits.
+    if (!_isExiting)
+    {
+      _isExiting = true;
+      _statusTimer?.Stop();
+      _ = StopServicesAsync();
+    }
+    _trayIcon?.ContextMenuStrip?.Dispose();
+    _trayIcon?.Dispose();
     StopInstallerCoordination();
     ReleaseSingleInstanceMutex();
 
@@ -185,7 +221,7 @@ public partial class App : System.Windows.Application
     {
       ShowNotification(
           4000,
-          UiText.UnexpectedErrorTitle,
+          UiText.AppName,
           UiText.UnexpectedErrorMessage,
           ToolTipIcon.Error);
     }
@@ -256,14 +292,14 @@ public partial class App : System.Windows.Application
 
       _installerShutdownWait = ThreadPool.RegisterWaitForSingleObject(
           _installerShutdownEvent,
-          (_, _) => Dispatcher.BeginInvoke(() =>
+          (_, _) => Dispatcher.BeginInvoke(new Action(async () =>
           {
             if (_isExiting)
               return;
 
             Logger.Info("Shutdown was requested by the installer.");
-            Shutdown();
-          }),
+            await RequestExitAsync();
+          })),
           state: null,
           Timeout.Infinite,
           executeOnlyOnce: true);
@@ -319,7 +355,7 @@ public partial class App : System.Windows.Application
     _trayIcon.ContextMenuStrip = CreateTrayMenu(IsAutoStartEnabled());
   }
 
-  internal ContextMenuStrip CreateTrayMenu(bool autostartEnabled)
+  internal ContextMenuStrip CreateTrayMenu(bool? autostartEnabled)
   {
     _serverStatusItem = new ToolStripMenuItem(UiText.ServerStarting) { Enabled = false };
     _extensionStatusItem = new ToolStripMenuItem(UiText.Disconnected) { Enabled = false };
@@ -358,22 +394,25 @@ public partial class App : System.Windows.Application
       display.DropDownItems.Add(item);
     }
 
-    _autostartItem = new ToolStripMenuItem(UiText.AutostartEnable)
+    var autostartItem = new ToolStripMenuItem(autostartEnabled.HasValue
+        ? UiText.AutostartEnable : UiText.AutostartUnavailable)
     {
       CheckOnClick = true,
-      Checked = autostartEnabled
+      Enabled = autostartEnabled.HasValue,
+      Checked = autostartEnabled == true
     };
-    _autostartItem.Click += (_, __) =>
+    autostartItem.Click += (_, __) =>
     {
       try
       {
-        SetAutoStart(_autostartItem.Checked);
-        Logger.Info($"Autostart set to {_autostartItem.Checked}.");
+        SetAutoStart(autostartItem.Checked);
+        Logger.Info($"Autostart set to {autostartItem.Checked}.");
       }
       catch (Exception ex)
       {
         Logger.Error(ex, "Error toggling autostart.");
-        _autostartItem.Checked = IsAutoStartEnabled();
+        autostartItem.Checked = !autostartItem.Checked;
+        ShowNotification(5000, UiText.ErrorTitle, UiText.AutostartFailed, ToolTipIcon.Warning);
       }
     };
 
@@ -396,22 +435,26 @@ public partial class App : System.Windows.Application
     _checkUpdatesItem.Click += async (_, __) => await CheckForUpdatesAsync(showUpToDate: true);
 
     _openLatestReleaseItem = new ToolStripMenuItem(UiText.OpenLatestRelease) { Visible = false };
-    _openLatestReleaseItem.Click += (_, __) => OpenUpdateTarget(_openLatestReleaseItem.Tag);
+    _openLatestReleaseItem.Click += (_, __) =>
+    {
+      if (_openLatestReleaseItem.Tag is UpdateCheckResult update)
+        OpenUpdateTarget(update);
+    };
 
     var openYtmItem = new ToolStripMenuItem(UiText.OpenYtm);
-    openYtmItem.Click += (_, __) => OpenUrl("https://music.youtube.com/");
+    openYtmItem.Click += (_, __) => OpenWithShell("https://music.youtube.com/", UiText.OpenYouTubeMusicFailed);
 
     var openLogItem = new ToolStripMenuItem(UiText.OpenLog);
-    openLogItem.Click += (_, __) => OpenPath(Logger.GetCurrentLogFilePath());
+    openLogItem.Click += (_, __) => OpenWithShell(Logger.GetCurrentLogFilePath(), UiText.OpenLogFailed);
 
     var openLogFolderItem = new ToolStripMenuItem(UiText.OpenLogFolder);
-    openLogFolderItem.Click += (_, __) => OpenPath(Logger.GetLogDirectoryPath());
+    openLogFolderItem.Click += (_, __) => OpenWithShell(Logger.GetLogDirectoryPath(), UiText.OpenLogFailed);
 
     var exitItem = new ToolStripMenuItem(UiText.Exit);
-    exitItem.Click += (_, __) => Shutdown();
+    exitItem.Click += async (_, __) => await RequestExitAsync();
 
     var setup = new ToolStripMenuItem(UiText.SetupMenu);
-    setup.DropDownItems.AddRange(new ToolStripItem[] { onboardingItem, _autostartItem, copyTokenItem });
+    setup.DropDownItems.AddRange(new ToolStripItem[] { onboardingItem, autostartItem, copyTokenItem });
     var maintenance = new ToolStripMenuItem(UiText.MaintenanceMenu);
     maintenance.DropDownItems.AddRange(new ToolStripItem[]
     {
@@ -458,7 +501,7 @@ public partial class App : System.Windows.Application
   /// </summary>
   private void ShowNotification(int timeoutMs, string title, string text, ToolTipIcon icon, Action? onClick = null)
   {
-    if (_trayIcon is null)
+    if (_isExiting || _trayIcon is null)
       return;
 
     _notificationClickAction = onClick;
@@ -500,14 +543,9 @@ public partial class App : System.Windows.Application
       Logger.Error(ex, "Error while starting server.");
 
       _serverPortInUse = CompanionServer.IsAddressInUse(ex);
-      if (_serverPortInUse)
-      {
-        ShowNotification(
-            10000,
-            UiText.ErrorTitle,
-            UiText.PortInUseMessage(_settings.ListenPort),
-            ToolTipIcon.Warning);
-      }
+      ShowNotification(10000, UiText.ErrorTitle,
+          _serverPortInUse ? UiText.PortInUseMessage(_settings.ListenPort) : UiText.ServerStartFailed,
+          ToolTipIcon.Warning);
     }
   }
 
@@ -548,7 +586,7 @@ public partial class App : System.Windows.Application
     _discordStatusItem!.Text = DiscordLabel(status);
 
     var age = status.LastUnauthorizedUtc is { } time
-        ? " · " + AgeText(DateTimeOffset.UtcNow - time)
+        ? " · " + UiText.AgeText(DateTimeOffset.UtcNow - time)
         : "";
     _securityItem!.Text = status.UnauthorizedMessages > 0
         ? UiText.SecurityInvalid(status.UnauthorizedMessages, age)
@@ -683,7 +721,8 @@ public partial class App : System.Windows.Application
     {
       SyncPresenceMenuItems();
 
-      if (args.RequiresServerRestart)
+      var restart = args.RequiresServerRestart || _server is not { IsRunning: true };
+      if (restart)
       {
         _onboardingWindow?.RefreshConnection();
         await RestartServerAsync();
@@ -691,7 +730,7 @@ public partial class App : System.Windows.Application
       else if (_settings.ShowInDiscord)
         await ApplyPresenceAsync(true);
 
-      Logger.Info($"Settings window saved. Restart required: {args.RequiresServerRestart}.");
+      Logger.Info($"Settings window saved. Restart required: {restart}.");
     };
 
     _settingsWindow.Show();
@@ -708,6 +747,7 @@ public partial class App : System.Windows.Application
 
   private void ShowOnboardingWindow()
   {
+    if (_isExiting) return;
     if (_onboardingWindow is not null)
     {
       _onboardingWindow.Activate();
@@ -733,7 +773,9 @@ public partial class App : System.Windows.Application
     _updateDownloadWindow = window;
     window.Closed += (_, __) =>
     {
-      _updateCleanupTask = window.CancelAndCleanupAsync();
+      var cleanup = window.CancelAndCleanupAsync();
+      _updateCleanupTask = _updateCleanupTask.IsCompleted
+          ? cleanup : Task.WhenAll(_updateCleanupTask, cleanup);
       if (ReferenceEquals(_updateDownloadWindow, window))
         _updateDownloadWindow = null;
     };
@@ -820,6 +862,7 @@ public partial class App : System.Windows.Application
     catch (Exception ex)
     {
       Logger.Error(ex, "Error while restarting server.");
+      ShowNotification(10000, UiText.ErrorTitle, UiText.ServerStartFailed, ToolTipIcon.Warning);
     }
     finally
     {
@@ -838,17 +881,18 @@ public partial class App : System.Windows.Application
     try
     {
       var result = await UpdateChecker.CheckLatestAsync(GetAppVersion(), _settings, CancellationToken.None);
+      if (_isExiting) return;
 
       if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
       {
-        Logger.Warn($"Update check failed: {result.ErrorMessage}");
+        Logger.Warn("Update check failed while fetching or validating the release metadata.");
 
         if (showUpToDate)
         {
           ShowNotification(
               4500,
               UiText.ErrorTitle,
-              UiText.UpdateCheckFailed(result.ErrorMessage),
+              UiText.UpdateCheckFailed,
               ToolTipIcon.Warning);
         }
 
@@ -863,39 +907,32 @@ public partial class App : System.Windows.Application
       }
       catch (Exception ex)
       {
-        Logger.Warn($"Could not persist the update check timestamp: {ex.Message}");
+        Logger.Warn($"Could not persist the update check timestamp ({ex.GetType().Name}).");
       }
 
       if (result.IsUpdateAvailable)
       {
-        var updateUrl = string.IsNullOrWhiteSpace(result.SetupDownloadUrl)
-            ? result.ReleaseUrl
-            : result.SetupDownloadUrl;
+        Logger.Info("An update is available.");
 
-        Logger.Info($"Update available: {result.LatestVersion} ({updateUrl}).");
-
-        // Mit Setup führen Menüeintrag und Benachrichtigung zum Update-Fenster,
-        // sonst zur Release-Seite.
-        var hasSetup = !string.IsNullOrWhiteSpace(result.SetupDownloadUrl);
-        object? updateTarget = hasSetup ? result : updateUrl;
+        var canDownload = UpdateDownloadWindow.CanDownloadUpdate(result);
 
         if (_openLatestReleaseItem is not null)
         {
-          _openLatestReleaseItem.Text = hasSetup
+          _openLatestReleaseItem.Text = canDownload
               ? UiText.DownloadUpdate(result.LatestVersion)
               : UiText.UpdateAvailable(result.LatestVersion);
-          _openLatestReleaseItem.Tag = updateTarget;
+          _openLatestReleaseItem.Tag = result;
           _openLatestReleaseItem.Visible = true;
         }
 
         ShowNotification(
             6500,
             UiText.UpdateAvailable(result.LatestVersion),
-            hasSetup
+            canDownload
                 ? UiText.UpdateAvailableMessage(result.LatestVersion)
                 : UiText.UpdateAvailableReleaseMessage(result.LatestVersion),
             ToolTipIcon.Info,
-            onClick: () => OpenUpdateTarget(updateTarget));
+            onClick: () => OpenUpdateTarget(result));
 
         return;
       }
@@ -916,33 +953,25 @@ public partial class App : System.Windows.Application
     }
     catch (Exception ex)
     {
-      Logger.Error(ex, "Update check failed.");
+      Logger.Error($"Update check failed ({ex.GetType().Name}).");
 
       if (showUpToDate)
       {
         ShowNotification(
             4500,
             UiText.ErrorTitle,
-            UiText.UpdateCheckFailed(ex.Message),
+            UiText.UpdateCheckFailed,
             ToolTipIcon.Warning);
       }
     }
     finally
     {
-      if (_checkUpdatesItem is not null)
+      if (!_isExiting && _checkUpdatesItem is not null)
       {
         _checkUpdatesItem.Enabled = true;
         _checkUpdatesItem.Text = UiText.CheckForUpdates;
       }
     }
-  }
-
-  private static string AgeText(TimeSpan age)
-  {
-    if (age < TimeSpan.FromSeconds(5)) return UiText.JustNow;
-    if (age < TimeSpan.FromMinutes(1)) return UiText.SecondsAgo((int)age.TotalSeconds);
-    if (age < TimeSpan.FromHours(1)) return UiText.MinutesAgo((int)age.TotalMinutes);
-    return UiText.HoursAgo((int)age.TotalHours);
   }
 
   private static string Truncate(string text, int max)
@@ -957,52 +986,43 @@ public partial class App : System.Windows.Application
     return string.IsNullOrWhiteSpace(version) ? "dev" : version;
   }
 
-  private static void OpenUrl(string url)
+  private void OpenWithShell(string target, string errorMessage)
   {
     try
     {
-      Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+      using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
     catch (Exception ex)
     {
-      Logger.Error(ex, $"Error opening URL: {url}");
+      Logger.Error($"Could not open the requested item ({ex.GetType().Name}).");
+      ShowNotification(5000, UiText.ErrorTitle, errorMessage, ToolTipIcon.Warning);
     }
   }
 
-  private void OpenUpdateTarget(object? target)
+  private void OpenUpdateTarget(UpdateCheckResult update)
   {
-    if (target is UpdateCheckResult update &&
-        !string.IsNullOrWhiteSpace(update.SetupDownloadUrl))
+    if (UpdateDownloadWindow.CanDownloadUpdate(update))
     {
       ShowUpdateDownloadWindow(update);
       return;
     }
 
-    var url = target?.ToString();
-    OpenUrl(string.IsNullOrWhiteSpace(url) ? "https://github.com/Kentarohakase/YTMPresence/releases" : url);
+    OpenWithShell(update.ReleaseUrl, UiText.UpdateOpenReleaseFailed);
   }
 
-  private static void OpenPath(string path)
+  private static bool? IsAutoStartEnabled()
   {
     try
     {
-      if (string.IsNullOrWhiteSpace(path))
-        return;
-
-      if (Directory.Exists(path) || File.Exists(path))
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+      const string runKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+      using var key = Registry.CurrentUser.OpenSubKey(runKey, writable: false);
+      return key?.GetValue(RunRegistryValueName) is string s && !string.IsNullOrWhiteSpace(s);
     }
-    catch (Exception ex)
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
     {
-      Logger.Error(ex, $"Error opening path: {path}");
+      Logger.Warn($"Cannot read autostart settings ({ex.GetType().Name}).");
+      return null;
     }
-  }
-
-  private static bool IsAutoStartEnabled()
-  {
-    const string runKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    using var key = Registry.CurrentUser.OpenSubKey(runKey, writable: false);
-    return key?.GetValue(RunRegistryValueName) is string s && !string.IsNullOrWhiteSpace(s);
   }
 
   private static void SetAutoStart(bool enable)

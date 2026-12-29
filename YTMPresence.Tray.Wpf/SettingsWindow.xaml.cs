@@ -87,11 +87,9 @@ public partial class SettingsWindow : Window
       return;
     }
 
-    if (listenHost.Contains("://", StringComparison.Ordinal) ||
-        listenHost.Contains('/') ||
-        listenHost.Contains('\\'))
+    if (Uri.CheckHostName(listenHost) == UriHostNameType.Unknown)
     {
-      SetStatus(UiText.SettingsHostNotUrl, isError: true);
+      SetStatus(UiText.SettingsHostInvalid, isError: true);
       ListenHostBox.Focus();
       return;
     }
@@ -108,6 +106,7 @@ public partial class SettingsWindow : Window
       webSocketPath = "/" + webSocketPath;
 
     if (webSocketPath.Any(char.IsWhiteSpace) ||
+        webSocketPath.Contains('\\') ||
         webSocketPath.Contains('?') ||
         webSocketPath.Contains('#'))
     {

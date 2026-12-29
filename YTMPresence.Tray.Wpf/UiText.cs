@@ -7,22 +7,12 @@ public static partial class UiText
   private static string Lang =>
       CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
 
-  public static string AppName => T(
-      de: "YTM Presence",
-      en: "YTM Presence",
-      es: "YTM Presence"
-  );
+  public static string AppName => "YTM Presence";
 
   public static string AppVersion(string version) => T(
       de: $"Version: {version}",
       en: $"Version: {version}",
       es: $"Versión: {version}"
-  );
-
-  public static string AlreadyRunningTitle => T(
-      de: "YTM Presence",
-      en: "YTM Presence",
-      es: "YTM Presence"
   );
 
   public static string AlreadyRunningMessage => T(
@@ -31,22 +21,10 @@ public static partial class UiText
       es: "YTM Presence ya se está ejecutando para este usuario."
   );
 
-  public static string StartupErrorTitle => T(
-      de: "YTM Presence",
-      en: "YTM Presence",
-      es: "YTM Presence"
-  );
-
   public static string StartupErrorMessage => T(
       de: "Die App konnte nicht korrekt gestartet werden. Details findest du im Log.",
       en: "The app could not be started correctly. See the log for details.",
       es: "La aplicación no se pudo iniciar correctamente. Consulta el registro para ver los detalles."
-  );
-
-  public static string UnexpectedErrorTitle => T(
-      de: "YTM Presence",
-      en: "YTM Presence",
-      es: "YTM Presence"
   );
 
   public static string UnexpectedErrorMessage => T(
@@ -97,6 +75,11 @@ public static partial class UiText
       es: "Servidor: detenido"
   );
 
+  public static string ServerStartFailed => T(
+      de: "Der Server konnte nicht starten. Prüfe Host und Port in den Einstellungen und wähle „Speichern“, um es erneut zu versuchen.",
+      en: "The server could not start. Check the host and port in Settings, then choose “Save” to retry.",
+      es: "No se pudo iniciar el servidor. Revisa el host y el puerto en Configuración y pulsa Guardar para volver a intentarlo.");
+
   public static string ServerPortInUse(int port) => T(
       de: $"Server: Port {port} belegt",
       en: $"Server: port {port} in use",
@@ -105,8 +88,8 @@ public static partial class UiText
 
   // Windows kürzt Benachrichtigungstexte; deshalb knapp halten.
   public static string PortInUseMessage(int port) => T(
-      de: $"Port {port} wird schon von einem anderen Programm verwendet. Beende es oder wähle in den Einstellungen einen anderen Port und trage die neue Adresse in der Extension ein.",
-      en: $"Port {port} is already used by another program. Close it, or choose another port in the settings and enter the new address in the extension.",
+      de: $"Port {port} ist belegt. Gib ihn frei und speichere die Einstellungen erneut. Du kannst auch im Companion und in der Erweiterung einen anderen Port wählen.",
+      en: $"Port {port} is in use. Free the port and save Settings again, or choose a different port in both the companion and the extension.",
       es: $"Otro programa ya usa el puerto {port}. Ciérralo o elige otro puerto en la configuración e introduce la nueva dirección en la extensión."
   );
 
@@ -142,28 +125,35 @@ public static partial class UiText
       => $"{(isPlaying ? "▶" : "Ⅱ")} {value}";
 
   public static string SecurityNone => T(
-      de: "Security: —",
+      de: "Sicherheit: —",
       en: "Security: —",
       es: "Seguridad: —"
   );
 
   public static string SecurityOk => T(
-      de: "Security: ok",
+      de: "Sicherheit: OK",
       en: "Security: ok",
       es: "Seguridad: ok"
   );
 
-  public static string SecurityInvalid(int count, string? ageSuffix) => T(
-      de: $"Security: {count} ungültige Token" + ageSuffix,
-      en: $"Security: {count} invalid tokens" + ageSuffix,
-      es: $"Seguridad: {count} tokens inválidos" + ageSuffix
-  );
+  private static string InvalidTokens(int count) => count == 1
+      ? T("1 ungültiger Token", "1 invalid token", "1 token inválido")
+      : T($"{count} ungültige Token", $"{count} invalid tokens", $"{count} tokens inválidos");
+
+  public static string SecurityInvalid(int count, string? ageSuffix)
+      => $"{DiagLabelSecurity}: {InvalidTokens(count)}{ageSuffix}";
 
   public static string AutostartEnable => T(
       de: "Autostart aktivieren",
       en: "Enable autostart",
       es: "Activar inicio automático"
   );
+  public static string AutostartUnavailable => T(
+      "Autostart nicht verfügbar", "Autostart unavailable", "Inicio automático no disponible");
+  public static string AutostartFailed => T(
+      "Windows konnte die Autostart-Einstellung nicht speichern.",
+      "Windows could not save the autostart setting.",
+      "Windows no pudo guardar la configuración de inicio automático.");
 
   public static string ShowInDiscord => T("In Discord anzeigen", "Show in Discord", "Mostrar en Discord");
   public static string CopySongLink => T("Songlink kopieren", "Copy song link", "Copiar enlace de la canción");
@@ -258,10 +248,10 @@ public static partial class UiText
       es: $"Ya estás usando la versión actual ({version})."
   );
 
-  public static string UpdateCheckFailed(string message) => T(
-      de: $"Update-Check fehlgeschlagen: {message}",
-      en: $"Update check failed: {message}",
-      es: $"La comprobación de actualizaciones falló: {message}"
+  public static string UpdateCheckFailed => T(
+      de: "Die aktuelle Version konnte nicht ermittelt werden. Prüfe deine Internetverbindung und versuche es später erneut.",
+      en: "Could not check the latest version. Check your internet connection and try again later.",
+      es: "No se pudo consultar la última versión. Comprueba tu conexión e inténtalo más tarde."
   );
 
   public static string OpenLatestRelease => T(
@@ -289,10 +279,14 @@ public static partial class UiText
   );
 
   public static string OpenLogFolder => T(
-      de: "Log Ordner öffnen",
+      de: "Log-Ordner öffnen",
       en: "Open log folder",
       es: "Abrir carpeta de registros"
   );
+  public static string OpenLogFailed => T(
+      "Die Logdatei oder ihr Ordner konnte nicht geöffnet werden.",
+      "Could not open the log file or its folder.",
+      "No se pudo abrir el archivo de registro o su carpeta.");
 
   public static string Exit => T(
       de: "Beenden",
@@ -312,29 +306,20 @@ public static partial class UiText
       es: "esperando"
   );
 
-  public static string JustNow => T(
-      de: "gerade eben",
-      en: "just now",
-      es: "ahora mismo"
-  );
-
-  public static string SecondsAgo(int value) => T(
-      de: $"{value}s",
-      en: $"{value}s",
-      es: $"{value}s"
-  );
-
-  public static string MinutesAgo(int value) => T(
-      de: $"{value}m",
-      en: $"{value}m",
-      es: $"{value}m"
-  );
-
-  public static string HoursAgo(int value) => T(
-      de: $"{value}h",
-      en: $"{value}h",
-      es: $"{value}h"
-  );
+  public static string AgeText(TimeSpan age)
+  {
+    if (age < TimeSpan.FromSeconds(5))
+      return T("gerade eben", "just now", "ahora mismo");
+    if (age < TimeSpan.FromMinutes(1))
+      return T($"vor {age.Seconds} Sek.", $"{age.Seconds} sec ago", $"hace {age.Seconds} s");
+    if (age < TimeSpan.FromHours(1))
+      return T($"vor {age.Minutes} Min.", $"{age.Minutes} min ago", $"hace {age.Minutes} min");
+    if (age < TimeSpan.FromDays(1))
+      return T($"vor {age.Hours} Std.", $"{age.Hours} h ago", $"hace {age.Hours} h");
+    if (age.Days == 1)
+      return T("vor einem Tag", "1 day ago", "hace un día");
+    return T($"vor {age.Days} Tagen", $"{age.Days} days ago", $"hace {age.Days} días");
+  }
 
   // --- Fenster-Texte (per x:Static aus den XAML-Fenstern referenziert) ---
   // es spiegelt bewusst den englischen Text; Zielsprachen für 1.0 sind DE/EN.
@@ -343,14 +328,13 @@ public static partial class UiText
   public static string ButtonCopy => T(de: "Kopieren", en: "Copy", es: "Copy");
   public static string ButtonCancel => T(de: "Abbrechen", en: "Cancel", es: "Cancel");
   public static string ButtonSave => T(de: "Speichern", en: "Save", es: "Save");
-  public static string LabelSecurityToken => T(de: "Security Token", en: "Security token", es: "Security token");
-  public static string LabelCompanionUrl => T(de: "Companion URL", en: "Companion URL", es: "Companion URL");
+  public static string LabelSecurityToken => T(de: "Sicherheitstoken", en: "Security token", es: "Security token");
+  public static string LabelCompanionUrl => T(de: "Companion-URL", en: "Companion URL", es: "Companion URL");
 
   // OnboardingWindow
   public static string OnboardingWindowTitle => T(de: "YTM Presence Erste Schritte", en: "YTM Presence – Getting started", es: "YTM Presence – Getting started");
   public static string OnboardingHeading => T(de: "YTM Presence einrichten", en: "Set up YTM Presence", es: "Set up YTM Presence");
-  public static string OnboardingIntro => T(de: "Der Companion läuft. Diese vier Schritte verbinden deine Browser-Extension mit ihm.", en: "The companion is running. Follow these four steps to connect your browser extension.", es: "The companion is running. Follow these four steps to connect your browser extension.");
-  public static string OnboardingExtensionDataHeader => T(de: "Extension-Daten", en: "Extension data", es: "Extension data");
+  public static string OnboardingIntro => T(de: "So verbindest du die Browsererweiterung in vier Schritten mit dem Companion.", en: "Follow these four steps to connect your browser extension to the companion.", es: "Sigue estos cuatro pasos para conectar la extensión del navegador con la aplicación.");
   public static string OnboardingInstructions => T(de: "Öffne in Chrome oder Edge die Erweiterungsverwaltung, aktiviere den Entwicklermodus und wähle „Entpackt laden“. Wähle den Ordner YTMPresence/extension aus dem Repository. Deaktiviere andere YTMPresence-Versionen und fahre dann mit Schritt 2 fort. Lade vorhandene YouTube-Music-Tabs neu.", en: "In Chrome or Edge, open extension management, enable developer mode and choose “Load unpacked”. Select the repository’s YTMPresence/extension folder. Disable other YTMPresence versions, then continue with step 2. Reload existing YouTube Music tabs.", es: "In Chrome or Edge, open extension management, enable developer mode and choose “Load unpacked”. Select the repository’s YTMPresence/extension folder. Disable other YTMPresence versions, then continue with step 2. Reload existing YouTube Music tabs.");
   public static string ButtonLater => T(de: "Später", en: "Later", es: "Later");
   public static string ButtonDone => T(de: "Fertig", en: "Done", es: "Done");
@@ -366,8 +350,6 @@ public static partial class UiText
   public static string OnboardingFirefoxButton => T(de: "Firefox-Anleitung", en: "Firefox instructions", es: "Firefox instructions");
 
   public static string OnboardingStepToken => T(de: "2. Token kopieren", en: "2. Copy the token", es: "2. Copy the token");
-
-  public static string OnboardingCopyTokenButton => T(de: "Token kopieren", en: "Copy token", es: "Copy token");
 
   public static string OnboardingCopyUrlButton => T(de: "Companion-URL kopieren", en: "Copy companion URL", es: "Copy companion URL");
 
@@ -405,9 +387,9 @@ public static partial class UiText
   public static string LabelPort => T(de: "Port", en: "Port", es: "Port");
   public static string LabelWebSocketPath => T(de: "WebSocket-Pfad", en: "WebSocket path", es: "WebSocket path");
   public static string GroupPresence => T(de: "Presence", en: "Presence", es: "Presence");
-  public static string LabelDiscordUpdateInterval => T(de: "Discord Update-Intervall", en: "Discord update interval", es: "Discord update interval");
-  public static string LabelIdleClearSeconds => T(de: "Idle-Clear nach Sekunden", en: "Idle clear after seconds", es: "Idle clear after seconds");
-  public static string LabelPausedClearSeconds => T(de: "Pause-Clear nach Sekunden", en: "Paused clear after seconds", es: "Paused clear after seconds");
+  public static string LabelDiscordUpdateInterval => T(de: "Discord-Intervall (Sekunden)", en: "Discord update interval (seconds)", es: "Discord update interval (seconds)");
+  public static string LabelIdleClearSeconds => T(de: "Inaktivität bis zum Ausblenden (Sekunden)", en: "Idle time before hiding activity (seconds)", es: "Idle time before hiding activity (seconds)");
+  public static string LabelPausedClearSeconds => T(de: "Pause bis zum Ausblenden (Sekunden)", en: "Pause before hiding activity (seconds)", es: "Pause before hiding activity (seconds)");
   public static string LabelAds => T(de: "Werbung", en: "Ads", es: "Ads");
   public static string AdShowAdvertisement => T(de: "Als Werbung anzeigen", en: "Show as ad", es: "Show as ad");
   public static string AdIgnore => T(de: "Ignorieren", en: "Ignore", es: "Ignore");
@@ -423,11 +405,10 @@ public static partial class UiText
   public static string SettingsTokenCopyFailed => T(de: "Token konnte nicht kopiert werden.", en: "The token could not be copied.", es: "The token could not be copied.");
   public static string SettingsTokenGenerated => T("Speichere den neuen Token. Danach kannst du ihn im Tray unter Einrichtung kopieren.", "Save the new token, then copy it from Setup in the tray menu.", "Guarda el nuevo token y cópialo desde Configuración inicial en el menú de la bandeja.");
   public static string SettingsHostEmpty => T(de: "Host darf nicht leer sein.", en: "Host must not be empty.", es: "Host must not be empty.");
-  public static string SettingsHostNotUrl => T(de: "Host darf nur Hostname oder IP enthalten, keine URL.", en: "Host may only contain a host name or IP address, not a URL.", es: "Host may only contain a host name or IP address, not a URL.");
+  public static string SettingsHostInvalid => T(de: "Gib einen Hostnamen oder eine IP-Adresse ohne Port ein, zum Beispiel 127.0.0.1.", en: "Enter a host name or IP address without a port, such as 127.0.0.1.", es: "Escribe un nombre de host o una dirección IP sin puerto, por ejemplo 127.0.0.1.");
   public static string SettingsWebSocketPathEmpty => T(de: "WebSocket-Pfad darf nicht leer sein.", en: "WebSocket path must not be empty.", es: "WebSocket path must not be empty.");
-  public static string SettingsWebSocketPathInvalid => T(de: "WebSocket-Pfad darf keine Leerzeichen, Query oder Fragment enthalten.", en: "WebSocket path must not contain spaces, a query or a fragment.", es: "WebSocket path must not contain spaces, a query or a fragment.");
+  public static string SettingsWebSocketPathInvalid => T(de: "Gib einen Pfad wie /ws ein. Leerzeichen, Backslash, ? und # sind nicht erlaubt.", en: "Enter a path such as /ws. Spaces, backslashes, ? and # are not allowed.", es: "Introduce una ruta como /ws. No se permiten espacios, barras inversas, ? ni #.");
   public static string SettingsClientIdEmpty => T(de: "Discord Client ID darf nicht leer sein.", en: "Discord client ID must not be empty.", es: "Discord client ID must not be empty.");
-  public static string SettingsTokenEmpty => T(de: "Security Token darf nicht leer sein.", en: "Security token must not be empty.", es: "Security token must not be empty.");
   public static string SettingsNotANumber(string label) => T(de: $"{label} muss eine Zahl sein.", en: $"{label} must be a number.", es: $"{label} must be a number.");
   public static string SettingsOutOfRange(string label, int min, int max) => T(de: $"{label} muss zwischen {min} und {max} liegen.", en: $"{label} must be between {min} and {max}.", es: $"{label} must be between {min} and {max}.");
 
@@ -444,7 +425,6 @@ public static partial class UiText
   public static string DiagServerRunning => T(de: "Läuft", en: "Running", es: "Running");
   public static string DiagServerStopped => T(de: "Gestoppt", en: "Stopped", es: "Stopped");
   public static string DiagNever => T(de: "nie", en: "never", es: "never");
-  public static string DiagJustNow => T(de: "gerade eben", en: "just now", es: "just now");
   public static string DiagSecurityOk => T(de: "OK", en: "OK", es: "OK");
 
   public static string DiagExtensionConnected(int clients, string age) => T(
@@ -488,10 +468,10 @@ public static partial class UiText
       en: "The Discord desktop app is not running. YTMPresence connects by itself once it starts.",
       es: "The Discord desktop app is not running. YTMPresence connects by itself once it starts.");
 
-  public static string DiagInvalidTokens(int count, string age) => T(
-      de: $"{count} ungültige Token, zuletzt: {age}",
-      en: $"{count} invalid tokens, last: {age}",
-      es: $"{count} invalid tokens, last: {age}");
+  public static string DiagInvalidTokens(int count, string age) => InvalidTokens(count) + T(
+      de: $", zuletzt: {age}",
+      en: $", last: {age}",
+      es: $", último: {age}");
 
   public static string DiagUpdateCheckNever => T(
       de: "Noch nie erfolgreich durchgelaufen",
@@ -499,9 +479,9 @@ public static partial class UiText
       es: "Has never completed successfully");
 
   public static string DiagUpdateCheckLastSuccess(string age) => T(
-      de: $"Zuletzt erfolgreich: vor {age}",
-      en: $"Last successful: {age} ago",
-      es: $"Last successful: {age} ago");
+      de: $"Zuletzt erfolgreich: {age}",
+      en: $"Last successful check: {age}",
+      es: $"Última comprobación correcta: {age}");
 
   public static string DiagUpdateCheckStale => T(
       de: " – seit über zwei Wochen kein erfolgreicher Check",
@@ -516,7 +496,7 @@ public static partial class UiText
   public static string DiagWindowTitle => T(de: "YTM Presence Diagnose", en: "YTM Presence diagnostics", es: "YTM Presence diagnostics");
   public static string DiagHeading => T(de: "Diagnose", en: "Diagnostics", es: "Diagnostics");
   public static string DiagLabelProgress => T(de: "Fortschritt", en: "Progress", es: "Progress");
-  public static string DiagLabelSecurity => T(de: "Sicherheit", en: "Security", es: "Security");
+  public static string DiagLabelSecurity => T(de: "Sicherheit", en: "Security", es: "Seguridad");
   public static string DiagLabelSettings => T(de: "Einstellungen", en: "Settings", es: "Settings");
   public static string DiagLabelUpdateCheck => T(de: "Update-Check", en: "Update check", es: "Update check");
   public static string DiagLabelUpdated => T(de: "Aktualisiert", en: "Updated", es: "Updated");
@@ -590,10 +570,20 @@ public static partial class UiText
       en: "Update cancelled.",
       es: "Actualización cancelada.");
 
-  public static string UpdateStatusFailed(string message) => T(
-      de: $"Update wurde nicht installiert: {message}",
-      en: $"The update was not installed: {message}",
-      es: $"The update was not installed: {message}");
+  public static string UpdateVerificationFailed => T(
+      de: "Die Update-Prüfung ist fehlgeschlagen. Die Installation wurde blockiert.",
+      en: "The update failed verification. Installation was blocked.",
+      es: "La verificación de la actualización falló. Se bloqueó la instalación.");
+
+  public static string UpdateDownloadFailed => T(
+      de: "Der Download ist fehlgeschlagen. Prüfe deine Verbindung und den freien Speicherplatz.",
+      en: "Download failed. Check your connection and free disk space.",
+      es: "La descarga falló. Comprueba la conexión y el espacio disponible.");
+
+  public static string UpdateLaunchFailed => T(
+      de: "Das Setup konnte nicht starten. Lade das Update erneut herunter und versuche es noch einmal.",
+      en: "Setup could not start. Download the update again and retry.",
+      es: "No se pudo iniciar el instalador. Vuelve a descargar la actualización e inténtalo de nuevo.");
 
   public static string UpdateOpenReleaseFailed => T(
       de: "Release-Seite konnte nicht geöffnet werden.",

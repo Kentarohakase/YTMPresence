@@ -13,6 +13,31 @@ namespace YTMPresence.Windows.Tests;
 
 internal static class TrayChecks
 {
+  private static readonly CompanionStatus Waiting = new(true, 1, null, null, null, null, null, null,
+      null, null, null, 0, null, false, null, null);
+
+  internal static void CheckStatus(App app, bool german)
+  {
+    using var menu = app.CreateTrayMenu(autostartEnabled: null);
+    var setup = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == UiText.SetupMenu);
+    var maintenance = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == UiText.MaintenanceMenu);
+    Check(setup.DropDownItems[1].Text == UiText.AutostartUnavailable && !setup.DropDownItems[1].Enabled);
+    Check(setup.DropDownItems[2].Enabled);
+    app.UpdateTrayStatus(Waiting with { UnauthorizedMessages = 1 });
+    Check(maintenance.DropDownItems[1].Text == (german ? "Sicherheit: 1 ungültiger Token" : "Security: 1 invalid token"));
+    app.UpdateTrayStatus(Waiting with { DiscordNotRunning = true });
+    Check(menu.Items[2].Text == UiText.DiscordNotRunning);
+    app.UpdateTrayStatus(Waiting with { LastDiscordOutcome = DiscordCommandOutcome.NoReply });
+    Check(menu.Items[2].Text == UiText.DiscordNoReply);
+    app.UpdateTrayStatus(Waiting with { LastDiscordOutcome = DiscordCommandOutcome.Rejected });
+    Check(menu.Items[2].Text!.Contains(UiText.DiscordDeclined));
+
+    Check(UiText.DiagUpdateCheckLastSuccess(UiText.AgeText(TimeSpan.Zero)) ==
+        (german ? "Zuletzt erfolgreich: gerade eben" : "Last successful check: just now"));
+    Check(UiText.AgeText(TimeSpan.FromDays(1)) == (german ? "vor einem Tag" : "1 day ago"));
+    Check(UiText.AgeText(TimeSpan.FromDays(15)) == (german ? "vor 15 Tagen" : "15 days ago"));
+  }
+
   internal static void Run(App app, double scale)
   {
     var directory = Directory.CreateTempSubdirectory("ytm-tray-");
@@ -25,21 +50,19 @@ internal static class TrayChecks
       menu.Font = font;
 
       var actions = menu.Items.OfType<ToolStripMenuItem>().Where(i => i.Enabled && i.Available).ToArray();
-      var status = new CompanionStatus(true, 1, null, null, null, null, null, null,
-          null, null, null, 0, null, false, null, null);
-      app.UpdateTrayStatus(status);
+      app.UpdateTrayStatus(Waiting);
       Check(menu.Items[0].Text == UiText.ConnectedWaiting && menu.Items[2].Text!.Contains(UiText.NoDiscordResponse));
       Check(!menu.Items[5].Enabled);
-      app.UpdateTrayStatus(status with
+      app.UpdateTrayStatus(Waiting with
       {
         HasCurrentTrack = true, SelectedSource = "Edge 155 #2", LastTitle = "A&B " + new string('W', 250),
         LastIsPlaying = true, SongLink = "https://music.youtube.com/watch?v=abcdefghijk"
       });
       Check(menu.Items[1].Text!.Contains("A&&B") && menu.Items[1].Text!.EndsWith("…"));
       Check(menu.Items[5].Enabled && menu.GetPreferredSize(System.Drawing.Size.Empty).Width <= 1024);
-      app.UpdateTrayStatus(status with { DiscordClearPending = true });
+      app.UpdateTrayStatus(Waiting with { DiscordClearPending = true });
       Check(!menu.Items[5].Enabled && menu.Items[2].Text!.Contains(UiText.ClearPending));
-      app.UpdateTrayStatus(status with { DiscordOk = true, LastDiscordWasClear = true });
+      app.UpdateTrayStatus(Waiting with { DiscordOk = true, LastDiscordWasClear = true });
       Check(menu.Items[2].Text!.Contains(UiText.ClearConfirmed));
 
       Check(actions.Select(item => item.Text).SequenceEqual(new[]
