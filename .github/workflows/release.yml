@@ -11,31 +11,34 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  DOTNET_VERSION: "10.0.100"
+  NODE_VERSION: "24.11.0"
+  INNO_SETUP_VERSION: "6.4.3"
+  INNO_SETUP_PUBLISHER: "Jordan Russell"
 
 jobs:
   # web-ext und seine npm-Abhängigkeiten laufen auf einem eigenen Runner ohne
-  # Schreibrechte. Im Release-Job könnte ein kompromittiertes Paket Setup und
-  # SHA256SUMS.txt vor dem Veröffentlichen austauschen; der In-App-Updater
-  # vertraut genau diesen beiden Dateien.
+  # Schreibrechte. Auch der Build bleibt vom Publish-Token getrennt, weil der
+  # In-App-Updater Setup und SHA256SUMS.txt aus demselben Release bezieht.
   lint-extension:
     name: Lint packaged extension
     runs-on: windows-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@1e60f620b9541d3b243d3c4ab347b9627a1cb # v4.0.3
         with:
-          node-version: "24"
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Package extension archives
         shell: pwsh
@@ -47,31 +50,31 @@ jobs:
 
       - name: Lint packaged extension (web-ext)
         shell: pwsh
-        run: npx --yes web-ext lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox
+        run: npx --yes web-ext@8.3.0 lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox
 
-  release:
-    name: Build and publish release
+  build-release:
+    name: Build release
     needs: lint-extension
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           # Kein Schritt pusht; das Token soll nicht in .git/config liegen.
           persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@1e60f620b9541d3b243d3c4ab347b9627a1cb # v4.0.3
         with:
-          node-version: "24"
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Test extension behavior
         run: node --test
@@ -79,7 +82,31 @@ jobs:
       - name: Setup Inno Setup
         shell: pwsh
         run: |
-          choco install innosetup --no-progress -y
+          $version = $env:INNO_SETUP_VERSION
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-$version.exe"
+          $downloadUrl = "https://files.jrsoftware.org/is/6/innosetup-$version.exe"
+
+          Invoke-WebRequest -Uri $downloadUrl -OutFile $installer
+
+          # Authenticate the bytes before executing them. The fixed version URL
+          # prevents upgrades, while Authenticode prevents a mirror or feed from
+          # substituting an executable that was not signed by Inno Setup's publisher.
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
+            throw "Inno Setup installer signature is not valid: $($signature.StatusMessage)"
+          }
+
+          $publisher = $signature.SignerCertificate.GetNameInfo(
+            [System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,
+            $false)
+          if ($publisher -ne $env:INNO_SETUP_PUBLISHER) {
+            throw "Unexpected Inno Setup signer '$publisher'."
+          }
+
+          & $installer /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup installation failed with exit code $LASTEXITCODE."
+          }
 
           $candidates = @(
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -95,7 +122,16 @@ jobs:
           }
 
           if (-not $iscc) {
-            throw "ISCC.exe not found after installing Inno Setup."
+            throw "ISCC.exe not found after installing Inno Setup $version."
+          }
+
+          $compilerVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($iscc).FileVersion
+          $parsedCompilerVersion = [version]$compilerVersion
+          $expectedCompilerVersion = [version]$version
+          if ($parsedCompilerVersion.Major -ne $expectedCompilerVersion.Major -or
+              $parsedCompilerVersion.Minor -ne $expectedCompilerVersion.Minor -or
+              $parsedCompilerVersion.Build -ne $expectedCompilerVersion.Build) {
+            throw "Unexpected ISCC.exe version '$compilerVersion'; expected '$version'."
           }
 
           "INNO_SETUP_COMPILER=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append
@@ -167,35 +203,121 @@ jobs:
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding UTF8
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: YTMPresence-${{ steps.version.outputs.value }}-release
+          name: release-assets
+          if-no-files-found: error
+          retention-days: 1
           path: |
             artifacts/release/YTMPresence-${{ steps.version.outputs.value }}-win-x64.zip
             artifacts/release/YTMPresence-${{ steps.version.outputs.value }}-win-x64-setup.exe
             artifacts/release/YTMPresence-extension.zip
             artifacts/release/YTMPresence-extension-firefox.zip
             artifacts/release/SHA256SUMS.txt
+            artifacts/release/GITHUB_RELEASE_NOTES.md
+
+  publish-release:
+    name: Publish release
+    needs: build-release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      # Only GitHub's runner-provided CLI handles the release credential. Build
+      # dependencies never execute in this job, and downloaded files are data only.
+      - name: Download release artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          $releaseRoot = Join-Path $PWD "artifacts\release"
+          New-Item -ItemType Directory -Path $releaseRoot -Force | Out-Null
+
+          gh run download $env:RUN_ID --repo $env:RELEASE_REPO --name release-assets --dir $releaseRoot
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to download release-assets from workflow run $env:RUN_ID."
+          }
+
+      - name: Verify publish inputs
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$') {
+            throw "Release tag '$tag' is not an exact semantic version."
+          }
+
+          $version = $Matches.version
+          $releaseRoot = Join-Path $PWD "artifacts\release"
+          $checksummedNames = @(
+            "YTMPresence-$version-win-x64.zip",
+            "YTMPresence-$version-win-x64-setup.exe",
+            "YTMPresence-extension.zip",
+            "YTMPresence-extension-firefox.zip"
+          )
+          $expectedNames = @($checksummedNames) + @(
+            "SHA256SUMS.txt",
+            "GITHUB_RELEASE_NOTES.md"
+          )
+
+          $actualNames = @(Get-ChildItem -LiteralPath $releaseRoot -File | ForEach-Object Name)
+          $missing = @($expectedNames | Where-Object { $_ -notin $actualNames })
+          $unexpected = @($actualNames | Where-Object { $_ -notin $expectedNames })
+          if ($missing.Count -gt 0 -or $unexpected.Count -gt 0) {
+            throw "Release artifact set mismatch. Missing: $($missing -join ', '); unexpected: $($unexpected -join ', ')."
+          }
+
+          $checksumEntries = @{}
+          $checksumPath = Join-Path $releaseRoot "SHA256SUMS.txt"
+          foreach ($line in Get-Content -LiteralPath $checksumPath) {
+            if ($line -notmatch '^(?<hash>[0-9a-f]{64})  (?<name>[^\\/]+)$') {
+              throw "Invalid SHA256SUMS.txt line: '$line'."
+            }
+            if ($checksumEntries.ContainsKey($Matches.name)) {
+              throw "Duplicate SHA256SUMS.txt entry for '$($Matches.name)'."
+            }
+            $checksumEntries[$Matches.name] = $Matches.hash
+          }
+
+          foreach ($name in $checksummedNames) {
+            if (-not $checksumEntries.ContainsKey($name)) {
+              throw "SHA256SUMS.txt has no entry for '$name'."
+            }
+            $actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $releaseRoot $name)).Hash.ToLowerInvariant()
+            if ($actualHash -ne $checksumEntries[$name]) {
+              throw "SHA256 mismatch for '$name'."
+            }
+          }
+          if ($checksumEntries.Count -ne $checksummedNames.Count) {
+            throw "SHA256SUMS.txt contains an unexpected entry."
+          }
+
+          "RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_REPO: ${{ github.repository }}
-          RELEASE_VERSION: ${{ steps.version.outputs.value }}
           RELEASE_SHA: ${{ github.sha }}
         run: |
           $tag = $env:RELEASE_TAG
           $repo = $env:RELEASE_REPO
           $version = $env:RELEASE_VERSION
-          $bundle = "artifacts/release/YTMPresence-$version-win-x64.zip"
-          $setup = "artifacts/release/YTMPresence-$version-win-x64-setup.exe"
-          $extension = "artifacts/release/YTMPresence-extension.zip"
-          $extensionFirefox = "artifacts/release/YTMPresence-extension-firefox.zip"
-          $checksums = "artifacts/release/SHA256SUMS.txt"
-          $notes = "artifacts/release/GITHUB_RELEASE_NOTES.md"
+          $releaseRoot = "artifacts/release"
+          $bundle = Join-Path $releaseRoot "YTMPresence-$version-win-x64.zip"
+          $setup = Join-Path $releaseRoot "YTMPresence-$version-win-x64-setup.exe"
+          $extension = Join-Path $releaseRoot "YTMPresence-extension.zip"
+          $extensionFirefox = Join-Path $releaseRoot "YTMPresence-extension-firefox.zip"
+          $checksums = Join-Path $releaseRoot "SHA256SUMS.txt"
+          $notes = Join-Path $releaseRoot "GITHUB_RELEASE_NOTES.md"
 
           gh release view $tag --repo $repo *> $null
           if ($LASTEXITCODE -eq 0) {
