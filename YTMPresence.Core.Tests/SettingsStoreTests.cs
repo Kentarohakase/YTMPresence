@@ -6,13 +6,14 @@ namespace YTMPresence.Core.Tests;
 
 public class SettingsStoreTests : IDisposable
 {
+  private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+  private const UnixFileMode PrivateDirectory = PrivateFile | UnixFileMode.UserExecute;
   private readonly string _dir;
   private readonly string _path;
 
   public SettingsStoreTests()
   {
-    _dir = Path.Combine(Path.GetTempPath(), "ytmp-tests-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(_dir);
+    _dir = Directory.CreateTempSubdirectory("ytmp-tests-").FullName;
     _path = Path.Combine(_dir, "settings.json");
   }
 
@@ -351,6 +352,8 @@ public class SettingsStoreTests : IDisposable
     var backups = Directory.GetFiles(_dir, "settings.corrupt-*.json");
     var backup = Assert.Single(backups);
     Assert.Equal(corruptedJson, File.ReadAllText(backup));
+    if (!OperatingSystem.IsWindows())
+      Assert.Equal(PrivateFile, File.GetUnixFileMode(backup));
   }
 
   [Fact]
@@ -379,5 +382,87 @@ public class SettingsStoreTests : IDisposable
     using var document = JsonDocument.Parse(File.ReadAllText(_path));
     Assert.Equal("second-token", document.RootElement.GetProperty("SecurityToken").GetString());
     Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+  }
+
+  [Fact]
+  public void SaveAndLoad_EnforceOwnerOnlyUnixModes()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var directory = Path.Combine(_dir, "YTMPresence");
+    var path = SettingsStore.GetSettingsPath(directory);
+
+    SettingsStore.Save(path, new AppSettings { SecurityToken = "first-token" });
+
+    Assert.Equal(PrivateDirectory, File.GetUnixFileMode(directory));
+    Assert.Equal(PrivateFile, File.GetUnixFileMode(path));
+
+    File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+        UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
+        UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite |
+        UnixFileMode.OtherExecute);
+    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+        UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
+        UnixFileMode.OtherRead | UnixFileMode.OtherWrite);
+
+    var loaded = SettingsStore.LoadOrCreateDefault(SettingsStore.GetSettingsPath(directory));
+
+    Assert.Equal("first-token", loaded.SecurityToken);
+    Assert.Equal(PrivateDirectory, File.GetUnixFileMode(directory));
+    Assert.Equal(PrivateFile, File.GetUnixFileMode(path));
+
+    SettingsStore.Save(path, new AppSettings { SecurityToken = "second-token" });
+    Assert.Equal(PrivateFile, File.GetUnixFileMode(path));
+  }
+
+  [Fact]
+  public void Save_LeavesSharedCustomDirectoryPermissionsAlone()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var mode = PrivateDirectory | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
+    File.SetUnixFileMode(_dir, mode);
+
+    Assert.Throws<UnauthorizedAccessException>(() => SettingsStore.Save(_path, new AppSettings()));
+    Assert.Equal(mode, File.GetUnixFileMode(_dir));
+    Assert.False(File.Exists(_path));
+  }
+
+  [Fact]
+  public void LoadOrCreateDefault_RejectsUnixSymbolicLinkFile()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var target = Path.Combine(_dir, "target.json");
+    var link = Path.Combine(_dir, "settings-link.json");
+    File.WriteAllText(target, """{ "SecurityToken": "do-not-read" }""");
+    File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+        UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+    var targetMode = File.GetUnixFileMode(target);
+    File.CreateSymbolicLink(link, target);
+
+    Assert.Throws<IOException>(() => SettingsStore.LoadOrCreateDefault(link));
+    Assert.Equal("""{ "SecurityToken": "do-not-read" }""", File.ReadAllText(target));
+    Assert.Equal(targetMode, File.GetUnixFileMode(target));
+  }
+
+  [Fact]
+  public void Save_RejectsUnixSymbolicLinkDirectory()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var target = Path.Combine(_dir, "target");
+    var link = Path.Combine(_dir, "settings-link");
+    Directory.CreateDirectory(target);
+    Directory.CreateSymbolicLink(link, target);
+
+    Assert.Throws<IOException>(() => SettingsStore.Save(
+        Path.Combine(link, "settings.json"),
+        new AppSettings { SecurityToken = "do-not-write" }));
+    Assert.False(File.Exists(Path.Combine(target, "settings.json")));
   }
 }
