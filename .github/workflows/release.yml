@@ -4,31 +4,64 @@ on:
   push:
     tags:
       - "v*.*.*"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/package-*.ps1"
+      - "scripts/verify-*.ps1"
+      - "scripts/update-signing.ps1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  DOTNET_VERSION: "10.0.405"
+  NODE_VERSION: "24.24.0"
+  INNO_SETUP_VERSION: "6.7.3"
+  # Microsoft winget-pkgs, JRSoftware.InnoSetup 6.7.3
+  INNO_SETUP_SHA256: "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
 
 jobs:
-  # web-ext und seine npm-Abhängigkeiten laufen auf einem eigenen Runner ohne
-  # Schreibrechte. Der private Update-Schlüssel bleibt außerhalb von Actions.
-  lint-extension:
-    name: Lint packaged extension
+  build-release:
+    name: Build and test release
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Select the exact SDK on the hosted runner
+        shell: pwsh
+        run: |
+          @{ sdk = @{ version = $env:DOTNET_VERSION; rollForward = 'disable' } } |
+            ConvertTo-Json | Set-Content -LiteralPath global.json
+          if ((dotnet --version) -ne $env:DOTNET_VERSION) { throw 'Unexpected .NET SDK.' }
+
+      - name: Read version and check the tag
+        id: version
+        shell: pwsh
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          $version = (Get-Content -LiteralPath 'YTMPresence/extension/manifest.json' -Raw | ConvertFrom-Json).version
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid release version.' }
+          if ($env:REF_TYPE -eq 'tag' -and $env:REF_NAME -cne "v$version") {
+            throw "Tag '$env:REF_NAME' does not match version '$version'."
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
 
       - name: Validate embedded public update key
         if: startsWith(github.ref, 'refs/tags/')
@@ -36,98 +69,46 @@ jobs:
         run: ./scripts/update-signing.ps1 -Action CheckKey
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"
-
-      - name: Package extension archives
-        shell: pwsh
-        run: ./scripts/package-release.ps1 -SelfContained -SkipInstaller
-
-      - name: Verify extension archives
-        shell: pwsh
-        run: ./scripts/verify-extension-archives.ps1
-
-      - name: Lint packaged extension (web-ext)
-        shell: pwsh
-        run: npx --yes web-ext lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox
-
-  release:
-    name: Build and prepare release draft
-    needs: lint-extension
-    runs-on: windows-latest
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          # Kein Schritt pusht; das Token soll nicht in .git/config liegen.
-          persist-credentials: false
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "10.0.x"
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
 
       - name: Test extension behavior
         run: node --test
 
-      - name: Setup Inno Setup
+      - name: Install the pinned Inno Setup compiler
         shell: pwsh
         run: |
-          choco install innosetup --no-progress -y
-
-          $candidates = @(
-            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
-          )
-
-          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $iscc) {
-            $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-            if ($command) {
-              $iscc = $command.Source
-            }
+          $version = $env:INNO_SETUP_VERSION
+          $tag = 'is-' + $version.Replace('.', '_')
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-$version.exe"
+          $dir = Join-Path $env:RUNNER_TEMP "inno-$version"
+          $url = "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$version.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:INNO_SETUP_SHA256) {
+            throw "Inno Setup $version failed the SHA-256 check."
           }
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne 'Valid') { throw $signature.StatusMessage }
 
-          if (-not $iscc) {
-            throw "ISCC.exe not found after installing Inno Setup."
+          $arguments = @('/CURRENTUSER', '/PORTABLE=1', '/VERYSILENT', '/SUPPRESSMSGBOXES',
+                         '/NORESTART', '/SP-', '/NOICONS', ('/DIR="{0}"' -f $dir))
+          $install = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Inno Setup exited with $($install.ExitCode)." }
+
+          $iscc = Join-Path $dir 'ISCC.exe'
+          # ISCC.exe reports 0.0.0.0 in its file metadata. Query the loaded
+          # compiler engine with a minimal script and disable installer output.
+          $probe = @('[Setup]', 'AppName=VersionCheck', 'AppVersion=1', 'DefaultDirName={tmp}\VersionCheck') |
+            & $iscc /O- -
+          $probe
+          $pattern = '^Compiler engine version: .* ' + [regex]::Escape($version) + '(?: |$)'
+          if ($LASTEXITCODE -ne 0 -or !($probe -match $pattern)) {
+            throw "Could not confirm Inno Setup compiler version $version."
           }
+          "INNO_SETUP_COMPILER=$iscc" >> $env:GITHUB_ENV
 
-          "INNO_SETUP_COMPILER=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append
-
-      - name: Read version
-        id: version
-        shell: pwsh
-        run: |
-          $manifest = Get-Content -LiteralPath "YTMPresence/extension/manifest.json" -Raw | ConvertFrom-Json
-          "value=$($manifest.version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=v$($manifest.version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
-      # Werte aus Tag und Manifest kommen über env statt ${{ }} ins Skript:
-      # Ein Tagname wie "v1.0.0$(...)" würde sonst in einem PowerShell-String
-      # in doppelten Anführungszeichen ausgeführt.
-      - name: Check tag matches manifest
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        env:
-          EXPECTED_TAG: ${{ steps.version.outputs.tag }}
-          ACTUAL_TAG: ${{ github.ref_name }}
-        run: |
-          $expected = $env:EXPECTED_TAG
-          $actual = $env:ACTUAL_TAG
-          if ($actual -ne $expected) {
-            throw "Tag '$actual' does not match manifest version '$expected'."
-          }
-
-      # Ein Release wird nur aus einem grünen Build mit grünen Tests gebaut.
       - name: Restore
         run: dotnet restore YTMPresence.slnx
 
@@ -137,15 +118,10 @@ jobs:
       - name: Test
         run: dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --no-build
 
-      # Self-contained: Setup und ZIP bringen .NET mit, damit die App auch
-      # ohne installierte Desktop- und ASP.NET-Core-Runtime startet.
       - name: Package release
         shell: pwsh
         run: ./scripts/package-release.ps1 -SelfContained -InnoSetupCompiler "$env:INNO_SETUP_COMPILER"
 
-      # Dieselben Prüfungen wie in CI: Ein Tag darf kein Archiv
-      # veröffentlichen, das CI abgelehnt hätte. Der web-ext-Lint läuft im
-      # Job lint-extension, von dem dieser Job abhängt.
       - name: Verify extension archives
         shell: pwsh
         run: ./scripts/verify-extension-archives.ps1
@@ -170,28 +146,114 @@ jobs:
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding UTF8
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v5
+        id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: YTMPresence-${{ steps.version.outputs.value }}-release
+          if-no-files-found: error
+          compression-level: 0
           path: |
             artifacts/release/YTMPresence-${{ steps.version.outputs.value }}-win-x64.zip
             artifacts/release/YTMPresence-${{ steps.version.outputs.value }}-win-x64-setup.exe
             artifacts/release/YTMPresence-extension.zip
             artifacts/release/YTMPresence-extension-firefox.zip
             artifacts/release/SHA256SUMS.txt
+            artifacts/release/GITHUB_RELEASE_NOTES.md
 
+  # Lint the same artifact that the maintainer will review. Keep npm on a
+  # separate read-only runner and never pass files from it to the draft job.
+  lint-extension:
+    name: Verify release artifact and lint Firefox extension
+    needs: build-release
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - &download
+        name: Download the build artifact by ID
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build-release.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.build-release.outputs.artifact-digest }}
+        run: |
+          if ($env:ARTIFACT_ID -notmatch '^[0-9]+$') { throw 'Missing artifact ID.' }
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID/zip" > release.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the build artifact.' }
+          $digest = (Get-FileHash -LiteralPath release.zip -Algorithm SHA256).Hash
+          if ($digest -ne $env:ARTIFACT_DIGEST) { throw 'Release artifact digest mismatch.' }
+          Expand-Archive -LiteralPath release.zip -DestinationPath artifacts/release
+
+      - &verify
+        name: Check filenames and recompute the signing manifest
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.build-release.outputs.version }}
+        run: |
+          $version = $env:RELEASE_VERSION
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid release version.' }
+          $dir = 'artifacts/release'
+          $files = @("YTMPresence-$version-win-x64.zip", 'YTMPresence-extension.zip',
+                     'YTMPresence-extension-firefox.zip', "YTMPresence-$version-win-x64-setup.exe")
+          $expected = $files + @('SHA256SUMS.txt', 'GITHUB_RELEASE_NOTES.md')
+          $items = @(Get-ChildItem -LiteralPath $dir -Force)
+          if ($items.Count -ne $expected.Count) { throw 'Unexpected number of release files.' }
+          foreach ($item in $items) {
+            if ($item.PSIsContainer -or $item.LinkType -or $item.Name -cnotin $expected) {
+              throw "Unexpected release entry '$($item.Name)'."
+            }
+          }
+          $lines = foreach ($name in $files) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $dir $name) -Algorithm SHA256).Hash
+            "$($hash.ToLowerInvariant())  $name"
+          }
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path "$dir/SHA256SUMS.txt").Path)
+          $actual = [Text.Encoding]::ASCII.GetString($bytes)
+          $manifest = ($lines -join "`n") + "`n"
+          if (!$actual.Equals($manifest, [StringComparison]::Ordinal) -and
+              !$actual.Equals($manifest.Replace("`n", "`r`n"), [StringComparison]::Ordinal)) {
+            throw 'The downloaded files do not match SHA256SUMS.txt.'
+          }
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Lint packaged extension (web-ext)
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath artifacts/release/YTMPresence-extension-firefox.zip -DestinationPath firefox
+          npx --yes web-ext@10.10.0 lint --source-dir firefox
+
+  prepare-draft:
+    name: Prepare draft for independent signing
+    needs: [build-release, lint-extension]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: write
+
+    # No checkout or execution of downloaded content on this runner.
+    steps:
+      - *download
+      - *verify
       - name: Create draft for independent signing
-        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_REPO: ${{ github.repository }}
-          RELEASE_VERSION: ${{ steps.version.outputs.value }}
+          RELEASE_VERSION: ${{ needs.build-release.outputs.version }}
         run: |
           $tag = $env:RELEASE_TAG
           $repo = $env:RELEASE_REPO
           $version = $env:RELEASE_VERSION
+          if ($tag -cne "v$version") { throw 'The tag does not match the reviewed build.' }
           $bundle = "artifacts/release/YTMPresence-$version-win-x64.zip"
           $setup = "artifacts/release/YTMPresence-$version-win-x64-setup.exe"
           $extension = "artifacts/release/YTMPresence-extension.zip"
