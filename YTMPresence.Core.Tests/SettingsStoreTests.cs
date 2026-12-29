@@ -351,6 +351,8 @@ public class SettingsStoreTests : IDisposable
     var backups = Directory.GetFiles(_dir, "settings.corrupt-*.json");
     var backup = Assert.Single(backups);
     Assert.Equal(corruptedJson, File.ReadAllText(backup));
+    if (!OperatingSystem.IsWindows())
+      Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(backup));
   }
 
   [Fact]
@@ -379,5 +381,73 @@ public class SettingsStoreTests : IDisposable
     using var document = JsonDocument.Parse(File.ReadAllText(_path));
     Assert.Equal("second-token", document.RootElement.GetProperty("SecurityToken").GetString());
     Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+  }
+
+  [Fact]
+  public void SaveAndLoad_EnforceOwnerOnlyUnixModes()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var directory = Path.Combine(_dir, "private");
+    var path = Path.Combine(directory, "settings.json");
+
+    SettingsStore.Save(path, new AppSettings { SecurityToken = "first-token" });
+
+    Assert.Equal(UnixSettingsFileSecurity.DirectoryMode, File.GetUnixFileMode(directory));
+    Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(path));
+
+    File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+        UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
+        UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite |
+        UnixFileMode.OtherExecute);
+    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+        UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
+        UnixFileMode.OtherRead | UnixFileMode.OtherWrite);
+
+    var loaded = SettingsStore.LoadOrCreateDefault(path);
+
+    Assert.Equal("first-token", loaded.SecurityToken);
+    Assert.Equal(UnixSettingsFileSecurity.DirectoryMode, File.GetUnixFileMode(directory));
+    Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(path));
+
+    SettingsStore.Save(path, new AppSettings { SecurityToken = "second-token" });
+    Assert.Equal(UnixSettingsFileSecurity.FileMode, File.GetUnixFileMode(path));
+  }
+
+  [Fact]
+  public void LoadOrCreateDefault_RejectsUnixSymbolicLinkFile()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var target = Path.Combine(_dir, "target.json");
+    var link = Path.Combine(_dir, "settings-link.json");
+    File.WriteAllText(target, """{ "SecurityToken": "do-not-read" }""");
+    File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+        UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+    var targetMode = File.GetUnixFileMode(target);
+    File.CreateSymbolicLink(link, target);
+
+    Assert.Throws<IOException>(() => SettingsStore.LoadOrCreateDefault(link));
+    Assert.Equal("""{ "SecurityToken": "do-not-read" }""", File.ReadAllText(target));
+    Assert.Equal(targetMode, File.GetUnixFileMode(target));
+  }
+
+  [Fact]
+  public void Save_RejectsUnixSymbolicLinkDirectory()
+  {
+    if (OperatingSystem.IsWindows())
+      return;
+
+    var target = Path.Combine(_dir, "target");
+    var link = Path.Combine(_dir, "settings-link");
+    Directory.CreateDirectory(target);
+    Directory.CreateSymbolicLink(link, target);
+
+    Assert.Throws<IOException>(() => SettingsStore.Save(
+        Path.Combine(link, "settings.json"),
+        new AppSettings { SecurityToken = "do-not-write" }));
+    Assert.False(File.Exists(Path.Combine(target, "settings.json")));
   }
 }

@@ -13,33 +13,38 @@ public static class SettingsStore
   public static string GetDefaultSettingsPath()
   {
     var dir = GetConfigDir();
-    Directory.CreateDirectory(dir);
+    UnixSettingsFileSecurity.EnsureDirectory(dir);
     return Path.Combine(dir, "settings.json");
   }
 
   public static AppSettings LoadOrCreateDefault(string settingsPath)
   {
-    if (!File.Exists(settingsPath))
+    var fullPath = Path.GetFullPath(settingsPath);
+    var directory = Path.GetDirectoryName(fullPath)
+        ?? throw new InvalidOperationException("Settings path has no parent directory.");
+
+    UnixSettingsFileSecurity.EnsureDirectory(directory);
+    if (!UnixSettingsFileSecurity.EnsureFileIfExists(fullPath))
     {
       var defaults = new AppSettings();
       Normalize(defaults);
-      Save(settingsPath, defaults);
+      Save(fullPath, defaults);
       return defaults;
     }
 
     try
     {
-      var json = File.ReadAllText(settingsPath);
+      var json = File.ReadAllText(fullPath);
       var loaded = JsonSerializer.Deserialize<AppSettings>(json)
           ?? throw new JsonException("Settings document must contain a JSON object.");
 
       Normalize(loaded);
-      Save(settingsPath, loaded);
+      Save(fullPath, loaded);
       return loaded;
     }
     catch (Exception ex) when (ex is JsonException or NotSupportedException)
     {
-      return RecoverCorruptedSettings(settingsPath);
+      return RecoverCorruptedSettings(fullPath);
     }
   }
 
@@ -81,7 +86,8 @@ public static class SettingsStore
     var directory = Path.GetDirectoryName(fullPath)
         ?? throw new InvalidOperationException("Settings path has no parent directory.");
 
-    Directory.CreateDirectory(directory);
+    UnixSettingsFileSecurity.EnsureDirectory(directory);
+    UnixSettingsFileSecurity.EnsureFileIfExists(fullPath);
 
     var json = JsonSerializer.Serialize(settings, JsonOptions);
     var temporaryPath = Path.Combine(
@@ -90,14 +96,10 @@ public static class SettingsStore
 
     try
     {
-      using (var stream = new FileStream(
-          temporaryPath,
-          FileMode.CreateNew,
-          FileAccess.Write,
-          FileShare.None,
-          bufferSize: 16 * 1024,
-          FileOptions.WriteThrough))
+      using (var stream = CreateTemporaryFile(temporaryPath))
       {
+        UnixSettingsFileSecurity.EnsureFile(temporaryPath);
+
         using (var writer = new StreamWriter(stream, Utf8WithoutBom, bufferSize: 16 * 1024, leaveOpen: true))
         {
           writer.Write(json);
@@ -106,7 +108,7 @@ public static class SettingsStore
         stream.Flush(flushToDisk: true);
       }
 
-      if (File.Exists(fullPath))
+      if (UnixSettingsFileSecurity.EnsureFileIfExists(fullPath))
       {
         File.Replace(
             temporaryPath,
@@ -118,6 +120,8 @@ public static class SettingsStore
       {
         File.Move(temporaryPath, fullPath);
       }
+
+      UnixSettingsFileSecurity.EnsureFile(fullPath);
     }
     finally
     {
@@ -154,6 +158,7 @@ public static class SettingsStore
     }
 
     File.Move(fullPath, backupPath);
+    UnixSettingsFileSecurity.EnsureFile(backupPath);
 
     try
     {
@@ -167,10 +172,37 @@ public static class SettingsStore
       // Recovery darf die beschädigte Originaldatei nicht verlieren, falls
       // das Schreiben der neuen Defaults selbst fehlschlägt.
       if (!File.Exists(fullPath) && File.Exists(backupPath))
+      {
         File.Move(backupPath, fullPath);
+        UnixSettingsFileSecurity.EnsureFile(fullPath);
+      }
 
       throw;
     }
+  }
+
+  private static FileStream CreateTemporaryFile(string path)
+  {
+    if (OperatingSystem.IsWindows())
+    {
+      return new FileStream(
+          path,
+          FileMode.CreateNew,
+          FileAccess.Write,
+          FileShare.None,
+          bufferSize: 16 * 1024,
+          FileOptions.WriteThrough);
+    }
+
+    return new FileStream(path, new FileStreamOptions
+    {
+      Mode = FileMode.CreateNew,
+      Access = FileAccess.Write,
+      Share = FileShare.None,
+      BufferSize = 16 * 1024,
+      Options = FileOptions.WriteThrough,
+      UnixCreateMode = UnixSettingsFileSecurity.FileMode
+    });
   }
 
   private static void Normalize(AppSettings s)
