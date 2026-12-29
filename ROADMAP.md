@@ -11,6 +11,7 @@ Updated 2026-12-29. **1.7.0 is in testing.** The versions below describe the ord
 | [1.11.0](#1110-obs-and-local-outputs) | Add an optional OBS overlay, file exports and a local API |
 | [1.12.0](#1120-profiles-and-automation) | Add local profiles, schedules, streamer mode and OBS scene rules |
 | [2.0.0](#200-architecture-and-platform-support) | Separate playback sources from outputs and evaluate more music services |
+| [3.0.0](#300-runtime-upgrade) | Benchmark the companion before and after the move to C# 15 and .NET 11 |
 
 [Optional funding](#optional-funding) and [Windows code signing](#windows-code-signing) can proceed independently of these milestones. [Earlier releases](#release-history) and [store follow-up](#store-follow-up) are recorded below.
 
@@ -115,6 +116,16 @@ The Windows and extension changes for 1.7.0 are unreleased. The popup and setup 
 - [ ] Add a portable mode to the existing ZIP distribution. Keep its configuration separate from installed copies, avoid startup or registry changes by default and handle read-only folders.
 
 **Check** upgrades from 1.x, coexistence of portable and installed copies and the full YouTube Music flow with all optional adapters disabled.
+
+## 3.0.0 Runtime upgrade
+
+- [ ] Move the companion and tests to C# 15 and .NET 11. Update the SDK in CI and the release workflow, then verify the runtime bundled with the installer and ZIP.
+- [ ] Repeat the [1.10.0 measurements](#1100-performance-and-recovery) on the same PC before and after the migration. Compare startup time, idle and playback CPU use, memory use and package sizes. Measure further optimizations separately.
+- [ ] Use C# 15 union types where they simplify Discord connection states or update results. Test reconnects, cancellations and failures.
+
+**Check** a clean install without a separate .NET runtime and an upgrade from 2.x. Verify that settings, browser pairing and privacy choices survive the upgrade.
+
+[Microsoft support for .NET 10 and .NET 11](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) ends on November 14, 2028. If the 3.0.0 schedule extends beyond that date, review the target runtime before support ends.
 
 ## Windows code signing
 
