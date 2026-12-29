@@ -1,6 +1,6 @@
 # YTMPresence Extension Privacy Notice
 
-Last updated on 2026-12-16
+Last updated on 2026-12-29
 
 The YTMPresence browser extension sends the current YouTube Music playback state to a local companion app. By default, the companion shares it with Discord as Rich Presence.
 
@@ -19,7 +19,7 @@ On `https://music.youtube.com/*` the extension reads the current track's metadat
 
 Connection tests also send the extension's version number so the companion's diagnostics can show it. Playback messages and connection tests include the companion's security token for authentication.
 
-**Copy diagnostics** in the popup builds a text report from the extension's connection status, its version and installation type, and the browser's User-Agent and interface language, and puts it on the clipboard. The report contains no token, track titles or artists. The extension does not send it anywhere; sharing it is up to you.
+**Copy diagnostics** in the popup builds a text report from the extension's connection status, its version and installation type, and the browser's User-Agent and interface language. The report omits the token, track titles and artists. In 1.7.0 it shows the local host and port but hides custom paths and query parameters. The extension puts the report on your clipboard and leaves sharing up to you.
 
 The extension also stores these settings locally in the browser:
 

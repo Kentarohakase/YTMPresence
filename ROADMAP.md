@@ -24,7 +24,7 @@ Updated 2026-12-29. **1.7.0 is in testing.** The versions below describe the ord
 
 ## 1.7.0 Support and compatibility
 
-The Windows changes and the new Firefox minimum are unreleased. The popup and setup features shipped in 1.6.1.
+The Windows and extension changes for 1.7.0 are unreleased. The popup and setup features shipped in 1.6.1.
 
 - [x] Show a notice in the popup and options when the connected companion is older than the version the extension was tested with, or reports no version, with a link to the GitHub releases. Published in 1.6.1.
 - [x] Add **Copy diagnostics** to the extension popup: versions, installation type, browser, connection and track state, without the token or track titles. When the clipboard is unavailable, show the text for manual copying. Published in 1.6.1.
@@ -40,13 +40,16 @@ The Windows changes and the new Firefox minimum are unreleased. The popup and se
 - [x] Verify signed update manifests before downloading or installing an update. A build without a usable public key can still announce releases.
 - [x] Limit access to settings, temporary files and recovery copies on Linux and macOS. Run the settings tests on both platforms.
 - [x] Pin release tools, check the exact packaged extension and separate the installer build from draft creation.
+- [x] Run the [Windows and installer checks](docs/RELEASE_QA.md#automated-coverage) in CI, including a clean install, upgrade from 1.6.5 and removal. Check both setup languages.
+- [x] Review reconnects, update handling, settings and logs. Cover interrupted Discord connections, paused seeks and recovery after browser storage errors.
+- [x] Review German and English messages, check translation placeholders and remove the unused window and obsolete translations.
+- [x] Check GitHub Actions, NuGet test dependencies and the Firefox linter weekly with [Dependabot](.github/dependabot.yml). Review pull requests before merging.
+- [x] Update the [changelog](CHANGELOG.md#170---unreleased), privacy notice, setup instructions and release checks. Record the [funding proposal](docs/FUNDING.md) separately.
 
 ### Release preparation
 
 - [ ] Follow the [update signing guide](docs/UPDATE_SIGNING.md) to create the project key locally if needed. Commit only the verified public key and rebuild. Keep the private key and its backup outside the repository and CI.
 - [ ] Test a signed upgrade with a disposable key in an isolated checkout. Check missing or changed signatures, download cancellation and the first upgrade from a version that lacks signature checks. Document how to verify that first installer independently.
-- [ ] Add the Windows layout and tray tests to CI. Automate clean installation, upgrade and removal in disposable Windows environments. Verify startup, shortcuts, settings and uninstall behavior.
-- [ ] Review reconnects, idle resource use, error handling, logs, obsolete code, dependencies and both interface languages. Update the changelog with the signing and file permission changes.
 
 ### Live checks before release
 
@@ -82,7 +85,6 @@ The Windows changes and the new Firefox minimum are unreleased. The popup and se
 - [ ] Back up the last working configuration automatically. Validate before restoring, preserve the current privacy choice and avoid restoring revoked tokens.
 - [ ] Recover from failed upgrades using a verified previous build and compatible settings. Require confirmation for a rollback and keep the current signature checks in force.
 - [ ] Offer separate stable and experimental update channels. Default to stable, require opt-in for previews and explain how to return to stable.
-- [ ] Automate dependency update pull requests and review each change before merging.
 - [ ] Work toward reproducible builds. Compare two clean builds of the same commit before signing, explain any differences and generate a software bill of materials (SBOM) for each build.
 
 **Check** that recovery leaves a working installation after an interrupted upgrade. Record resource usage for both test durations, account for any regression and document which build outputs reproduce byte for byte.
@@ -118,20 +120,14 @@ The Windows changes and the new Firefox minimum are unreleased. The popup and se
 
 YTMPresence checks the [signature on the checksum manifest](docs/UPDATE_SIGNING.md) before installing updates. Authenticode identifies the publisher of Windows executables. Keep both checks independent. A paid certificate is optional for 1.7.0.
 
-- [ ] Review [SignPath Foundation eligibility](https://signpath.org/terms) first. Check the build process, approval roles, public signing policy and the publisher name users will see.
-- [ ] If SignPath is unavailable, check the purchase and renewal costs of [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html). Review its [identity and distribution requirements](https://support.certum.eu/en/code-signing-required-documents/) before choosing a provider.
+- [ ] Before ordering [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html), the preferred option, check renewal costs, the publisher name, [eligibility](https://support.certum.eu/en/code-signing-required-documents/) and the terms for voluntary contributions.
+- [ ] If Certum does not fit the project, review the [SignPath Foundation terms](https://signpath.org/terms), build process, approval roles and public signing policy.
 - [ ] Sign and timestamp the app before packaging, then sign and timestamp the finished installer. Verify both on a clean Windows system. Generate checksums only after the files are final and sign the reviewed manifest separately.
 - [ ] Test installation and upgrade, record the displayed publisher and document renewal and key replacement. Record SmartScreen prompts separately from signature verification.
 
 ## Optional funding
 
-**Proposal only.** YTMPresence stays free under the [MIT license](LICENSE). Contributions would help cover Windows signing, testing and maintenance. Everyone receives the same builds, features and support.
-
-1. Check the signing provider's terms for voluntary contributions without benefits. Resolve any ambiguity in writing before enabling payments.
-2. Start with [GitHub Sponsors](https://docs.github.com/en/sponsors/getting-started-with-github-sponsors/about-github-sponsors). Complete account verification, payout and tax details privately. Wait for profile approval.
-3. Offer one-time contributions of USD 3, 5 or 10. Leave subscriptions, paid features, early access and priority support out of the plan.
-4. Once the maintainer decides to launch, link the verified profile from the repository's Sponsor button via `.github/FUNDING.yml` and add a single link in the README. Test both while signed out. Keep payment processing and prompts out of the app, installer, extension and update flow.
-5. Review the arrangement after three months. Report costs and contributions in aggregate, without donor names or payment details. If the project stops accepting support, remove both links and disable the funding option at the provider.
+The [GitHub Sponsors proposal](docs/FUNDING.md) covers one-time contributions for Windows signing and testing. Funding is inactive. Check the signing terms and obtain separate approval before adding any links. YTMPresence stays free under the [MIT license](LICENSE).
 
 ## Later, only with demand
 

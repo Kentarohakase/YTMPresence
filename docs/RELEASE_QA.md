@@ -1,6 +1,16 @@
 # Release QA
 
-Complete this checklist for each release tag before sharing the release widely.
+Review the CI run for the proposed commit and record the manual results before tagging.
+
+## Automated coverage
+
+| Job | What it checks |
+| --- | --- |
+| Build, test & lint | Release build, Core tests, extension fixtures, both packaged extensions and Firefox lint. The Windows runner also exercises the tray and four dialogs in German and English at 100%, 125%, 150%, 175% and 200% simulated scaling. |
+| Windows setup and upgrade from 1.6.5 | Builds both setups from source. Installs the current German setup on a fresh runner, starts the app and removes it. Installs 1.6.5, starts it with a custom port, then runs the English upgrade. Checks shutdown, startup, shortcuts, installed versions, autostart, preferences, token retention and removal of the old mini-player settings. Uninstalls again and checks that the profile remains. |
+| Settings on Ubuntu and macOS | File access, saved preferences, temporary files and recovery copies. |
+
+The [installer test](../scripts/test-installer-ci.ps1) runs only on a disposable GitHub-hosted Windows runner. It uses a machine with the SDK installed. Keep the [offline sandbox test](#clean-test), [signed update exercise](#local-updater-hotfix-test) and [live checks](#170-live-checks) separate.
 
 ## Before tagging
 
@@ -12,9 +22,14 @@ Complete this checklist for each release tag before sharing the release widely.
 - `dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --no-build` passes.
 - On Windows, run `dotnet run --project tests/windows/YTMPresence.Windows.Tests.csproj -c Release` for simulated layout checks. Record actual display scaling and monitor changes separately.
 - `node --test` passes the extension behavior suite (Node.js 20 or later; no npm install required).
-- `.\scripts\package-release.ps1 -SelfContained` produces the app, bundle ZIP, extension ZIP (Chromium), extension ZIP (Firefox), Inno Setup EXE and then `SHA256SUMS.txt` (only once all artifacts are final). CI uses `-SkipInstaller`, so a green CI run still leaves setup testing open.
+- `.\scripts\package-release.ps1 -SelfContained` produces the app, bundle ZIP, extension ZIP (Chromium), extension ZIP (Firefox), Inno Setup EXE and then `SHA256SUMS.txt` (only once all artifacts are final).
 - `.\scripts\verify-release.ps1 -RequireSetup` reports the expected version and runtime target and verifies `SHA256SUMS.txt` against the artifacts without rewriting the list.
-- Check both archives with `.\scripts\verify-extension-archives.ps1`. Run `npx --yes web-ext lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox` on the extracted Firefox build.
+- Check both archives with `.\scripts\verify-extension-archives.ps1`. Use the same linter as CI on the extracted Firefox build.
+
+```powershell
+$webExt = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).devDependencies.'web-ext'
+npx --yes "web-ext@$webExt" lint --source-dir artifacts/release/archive-check/YTMPresence-extension-firefox
+```
 
 ## Release artifacts
 
@@ -35,14 +50,14 @@ Complete this checklist for each release tag before sharing the release widely.
 
 ## Update test
 
-- Install an older test build with the same public key. In a separate build without a key, confirm that notifications and release details work while Download and Install stay disabled.
+- Install an older test build with the same public key. With no usable key, or with a missing setup or checksum URL, check that the tray entry and notification open the release page.
 - Run `Check for updates` from the tray menu. The menu stays open, the entry shows the running check, and the update entry appears below it without reopening the menu.
-- Click the update notification while it is still on screen. The update installer window opens in the foreground; check the same after a restart with `CheckForUpdatesOnStartup` enabled. Note whether clicking the notification later in the Windows notification center does anything.
-- The update menu entry opens the update installer window.
+- With the test key and both assets available, click the notification. Confirm that the update window opens in the foreground. Repeat after a restart with `CheckForUpdatesOnStartup` enabled. Note whether clicking the notification later in the Windows notification center does anything.
+- With the same test release, verify that the menu opens the same window.
 - With a signed test release, `Download` is enabled and `Install` is disabled at first. Check progress, target path and confirmation of both signature and SHA256.
 - `Install` becomes available only after verification and starts setup after rechecking the signature and SHA256. **YTMPresence then exits by itself** (the installer no longer terminates the app by process name).
 - The setup window stays visible after YTMPresence has exited.
-- **The app exits by itself within a few seconds, without a Restart Manager dialog.** This checks that `MakeInstanceKey` in the installer and `InstallerCoordination.GetInstanceKey` in the app produce the same key. The logic is implemented separately, and the unit test covers only the C# implementation. A Restart Manager dialog or shutdown timeout indicates a key mismatch, even if the update completes.
+- **The app exits by itself within a few seconds, without a Restart Manager dialog.** This checks that `GetInstanceKey` in the installer and `InstallerCoordination.GetInstanceKey` in the app produce the same key. CI also checks that the installed app receives the shutdown request during upgrade and uninstall. A Restart Manager dialog or shutdown timeout indicates a key mismatch, even if the update completes.
 - Cancelling during the download removes the temporary files under `%TEMP%\YTMPresence\updates`.
 - Closing the update window or shutting down the app aborts running downloads and attempts to remove their working directories.
 - A missing or changed `SHA256SUMS.txt` or `SHA256SUMS.txt.sig` blocks installation. Repeat with a changed setup and matching changed checksum. The app must remain usable.
@@ -50,6 +65,8 @@ Complete this checklist for each release tag before sharing the release widely.
 - After installation the app reports the new version.
 
 ## Upgrade from 1.6.5
+
+The automated upgrade uses a fresh build of [the 1.6.5 sources](https://github.com/Kentarohakase/YTMPresence/commit/929794cc288f1c1a6690989fb8fcfafa9ad88148). Repeat the steps below with the published installer and a browser profile that already has the extension.
 
 On 2026-12-16, the maintainer reported that the mini player was gone. With all companion windows closed, the tray icon stayed visible and the extension stayed connected. Discord reflected track changes, pauses, resumes and seeks. Rich Presence returned automatically after a Discord restart during playback. When the maintainer restarted Discord while paused and then resumed playback, Discord showed the correct track again. Neither test required reloading YouTube Music. The browser and component versions were not recorded. The upgrade from 1.6.5 still needs a live check.
 
@@ -76,6 +93,9 @@ Run each case in Chrome, Edge and the packaged Firefox extension. Include the [m
 - Copy a song link with playlist, time and tracking parameters. Expect only `https://music.youtube.com/watch?v=VIDEO_ID`. Try an ad, the home page, search results and a title without a valid watch link. Switch sources while the menu is open. An invalid or expired selection must leave the clipboard untouched. Check the error when another application holds the clipboard.
 
 ### Settings and reports
+
+- On a fresh browser profile, check that the extension masks the token. Set a custom local path in the companion and extension. Verify that copied browser diagnostics omit that path and any query parameters.
+- Start the companion with its configured port occupied. Free the port, save unchanged settings and confirm that the extension reconnects. Repeat in German and English.
 
 - For each of **Show as ad**, **Ignore** and **Clear presence**, toggle **Only while playing** in the tray, restart and compare the selected values in both places. Check the effect during playback and ads.
 - With Settings and the setup guide open, generate a new token from the tray. Copy the active token from each window and verify it through the extension's connection check. Save only a display option in Settings. Check that the connection stays open and the new token still works. Reopen Settings and confirm the token stayed masked throughout.

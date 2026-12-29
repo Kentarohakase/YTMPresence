@@ -7,12 +7,9 @@ YTMPresence shows the current YouTube Music track as Discord Rich Presence. The 
 - a local companion app in the tray that talks to Discord
 - a browser extension that sends the current YouTube Music state to the companion
 
-The extension is available in the Chrome Web Store:
-[YTM Discord Presence Bridge](https://chromewebstore.google.com/detail/ytm-discord-presence-brid/obdinnbalnbmpkcaopnhnkdgdkcgligi)
+Install [YTM Discord Presence Bridge](https://chromewebstore.google.com/detail/ytm-discord-presence-brid/obdinnbalnbmpkcaopnhnkdgdkcgligi) from the Chrome Web Store and the [Windows companion](https://github.com/Kentarohakase/YTMPresence/releases) from GitHub. Both are required.
 
-The extension requires the Windows companion app from the [releases](https://github.com/Kentarohakase/YTMPresence/releases), since a browser cannot set Discord Rich Presence.
-
-GitHub releases and Chrome Web Store updates are published separately. See the dated [release status](docs/STORE_SUBMISSION_CHECKLIST.md#release-status) for confirmed releases, recorded submissions and unverified store status.
+**1.7.0 is in testing.** GitHub releases and Chrome Web Store updates are published separately. See the dated [release status](docs/STORE_SUBMISSION_CHECKLIST.md#release-status) for confirmed releases, recorded submissions and unverified store status.
 
 ## Installation
 
@@ -42,7 +39,7 @@ On first start, the app generates a security token and saves its settings to:
 Choose **Open first steps** in the companion tray menu to open **Getting started**. In the 1.7.0 development build, look under **Setup**. The guide shows the companion version and these steps:
 
 1. **Install the extension.** For Chrome/Edge, use [YTM Discord Presence Bridge in the Chrome Web Store](https://chromewebstore.google.com/detail/ytm-discord-presence-brid/obdinnbalnbmpkcaopnhnkdgdkcgligi). Firefox uses the [instructions below](#firefox-desktop).
-2. **Copy the token** in the guide or through the tray menu. The guide keeps it masked in 1.7.0. Keep the token and your settings file private.
+2. **Copy the token** in the guide or through the tray menu. In 1.7.0, the guide and the extension options mask the token. Keep the token and your settings file private.
 3. **Save and check in the extension options.** Paste the token, then choose **Save and check**. The extension saves the settings and waits for the companion to accept the token on the active connection. The default URL is `ws://127.0.0.1:17373/ws`, with `localhost` as a fallback when no custom URL is saved. If you changed the companion's address, enter its displayed URL in the extension's **Advanced settings**.
 4. **Open YouTube Music.** After switching extensions, reload existing [YouTube Music tabs](https://music.youtube.com/), then start a track and check the visible presence in Discord.
 
@@ -54,10 +51,11 @@ The popup and options show the extension version, installation type and companio
 
 | Status or result | Next action |
 | --- | --- |
-| Token missing | Copy the current token from the companion; paste it in the extension options and save and check. |
+| Settings unavailable | Reopen the options page to retry reading the saved settings. |
+| Token missing | Copy the token from the companion, paste it in the extension options and choose **Save and check**. |
 | Connecting / Checking token | Keep the companion running and wait for the four-second check. Opening a socket alone does not produce a green badge. |
 | Saved – token rejected | The settings were saved, but authentication failed. Copy the current companion token and save and check again. |
-| Saved – companion not reachable / Connection interrupted | Start the companion and retry. If needed, check the advanced URL. Network failures reconnect automatically with delays from 500 ms to 10 seconds. |
+| Saved – companion unreachable / Connection interrupted | Start the companion and retry. If needed, check the advanced URL. Network failures reconnect automatically with delays from 500 ms to 10 seconds. |
 | Not saved | Reopen options and retry saving. The previously saved connection has not been replaced by the failed write. |
 | Companion connected, no track data | Open YouTube Music or reload its existing tab and start a track. |
 
@@ -89,7 +87,7 @@ If the selected tab closes, reloads, navigates away or is discarded, another ava
 
 ### Several browsers or profiles
 
-Since version 1.6.0, the companion has applied the same rule across browsers and profiles. If the selected source disconnects, another available source takes over. Open diagnostics to see which source supplies the track, for example "Edge 155 #3". In 1.7.0, the companion ignores playback reports older than 15 seconds when looking for another playing source. A connection check doesn't refresh the track. Closing the last tab can leave the browser connection open. In that case the tray stops offering the link when the last playback report expires (up to 15 seconds for playback, or the shorter of the pause and idle timeouts for a paused track).
+Since version 1.6.0, the companion has applied the same rule across browsers and profiles. If the selected source disconnects, another available source takes over. Open diagnostics to see which source supplies the track, for example "Edge 155 #3". In 1.7.0, the companion ignores playback reports older than 15 seconds when looking for another playing source. A connection check doesn't refresh the track. Closing the last tab can leave the browser connection open. The companion stops offering the link and forwarding playback commands when the last report expires (up to 15 seconds for playback, or the shorter of the pause and idle timeouts for a paused track).
 
 ## Changelog
 
@@ -108,7 +106,9 @@ Store copy and privacy information:
 
 ## Updates
 
-Choose `Check for updates` in the tray menu to check the latest GitHub release. The menu stays open during the check, and a found update appears as its own entry. Select **Download** to check the release signature and fetch the installer. **Install** becomes available after verification. Builds without a valid embedded public key still show update notifications and the release page, with in-app downloading and installation disabled. The app also checks once at startup when `CheckForUpdatesOnStartup` is enabled. Clicking the notification about a new version opens the same update window.
+Choose `Check for updates` in the tray menu to check the latest GitHub release. The menu stays open during the check, and a found update appears as its own entry. If `CheckForUpdatesOnStartup` is enabled, the app also checks once at startup.
+
+In 1.7.0, the menu entry and notification open the release page if the app lacks a valid public key or the release lacks a setup or checksum file. Otherwise they open the update window. Choose **Download** to verify the signature and fetch the installer. **Install** becomes available after verification.
 
 The updater applies these checks.
 
@@ -158,11 +158,15 @@ Run the Release build and tests from the repository root on Windows.
 ```powershell
 dotnet build YTMPresence.slnx -c Release
 dotnet test YTMPresence.Core.Tests/YTMPresence.Core.Tests.csproj -c Release --no-build
-dotnet run --project tests/windows/YTMPresence.Windows.Tests.csproj -c Release
+dotnet run --project tests/windows/YTMPresence.Windows.Tests.csproj -c Release --no-build
 node --test
 ```
 
-The extension tests require Node.js 20 or later and use its built-in test runner without npm dependencies. They run the extension scripts with browser, WebSocket and media/DOM fixtures under `tests/extension/`. CI and the release workflow both run these tests. See [release QA](docs/RELEASE_QA.md) for live browser and Discord checks.
+Use the .NET 10 SDK and Node.js 24 to match CI. The extension tests use Node's built-in runner and browser fixtures. No npm install is needed. The Windows tests exercise the tray menu and four dialogs in German and English at five simulated scales from 100% to 200%.
+
+CI also runs the settings tests on Linux and macOS. A separate Windows runner installs the current setup, removes it, installs 1.6.5 from a pinned checkout and upgrades the running app. See [release QA](docs/RELEASE_QA.md) for the checks that still need a browser, Discord or a physical display.
+
+[Dependabot](.github/dependabot.yml) checks GitHub Actions, NuGet test packages and the Firefox linter weekly. Review each pull request before merging. Both workflows read the exact `web-ext` version from [package.json](package.json). Review the SDK and Node pins in the release workflow and the [Inno Setup version and checksum](scripts/install-inno-ci.ps1) separately.
 
 ### Packaging
 
@@ -247,7 +251,7 @@ If the tray menu or diagnostics window reports invalid tokens:
 
 ### Port in use
 
-The companion uses port `17373` by default. If it is occupied, change the port in the settings window or `%APPDATA%\YTMPresence\settings.json`, then update the companion WebSocket URL in the extension.
+The companion uses port `17373` by default. Free the port, then open **Settings** and save to retry the connection in 1.7.0. If another app needs that port, choose a different one in **Settings** and update the URL in the extension.
 
 ### Corrupt settings
 

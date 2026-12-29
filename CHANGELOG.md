@@ -13,6 +13,8 @@ Dates for published GitHub releases use Europe/Vienna time. The [GitHub release 
 
 ### Changed
 
+- The Windows installer offers German and English. The tray, diagnostics and extension give clearer instructions when settings cannot be read or saved.
+- The extension masks the saved token and omits custom WebSocket paths and query parameters from copied diagnostics.
 - The Firefox extension now requires Firefox Desktop 142 or later. If you use Firefox 140 or 141, update your browser before loading the new archive.
 - The tray shows the selected source, track and last Discord result. The **Display** submenu groups the pause setting with all three ad options.
 - Settings, diagnostics, setup and the update window use wrapping and scrolling to keep controls within reach at higher Windows display scales.
@@ -21,9 +23,18 @@ Dates for published GitHub releases use Europe/Vienna time. The [GitHub release 
 
 ### Fixed
 
+- A cancelled Discord connection attempt no longer delays the next one. A late reply or disconnect from an old connection cannot interrupt a new session.
+- Seeking while paused updates the displayed position. A late album name can also reach Discord without resuming playback.
+- Reopening the extension after a settings read error restores the selected track. The extension keeps emoji intact when shortening a title and reuses missing track details for at most five seconds.
+- After freeing a port, save the Windows settings to restart the listener. Closing the app from the tray now waits for downloads to stop and the local server to shut down.
 - A successful connection test now registers the extension even before music starts. The tray distinguishes that connection from a track update and from Discord's reply.
 - Switching browsers no longer revives an expired track. The companion checks the original playback report before switching sources or restoring an activity after Discord restarts.
 - Changing the pause setting keeps your ad preference. Saving an open settings window preserves a token or other options changed through the tray.
+
+### Security
+
+- In-app updates require a signed checksum manifest. The app checks it before downloading the installer and again before launch. Without a trusted public key, the update notification opens the release page.
+- On Linux and macOS, the console companion restricts access to settings, temporary files and recovery copies to the current user.
 
 ### Removed
 
@@ -31,6 +42,7 @@ Dates for published GitHub releases use Europe/Vienna time. The [GitHub release 
 
 ### Notes
 
+- The first upgrade from a checksum-only version needs an independently verified installer. See the [update signing guide](docs/UPDATE_SIGNING.md#first-install-and-key-replacement).
 - On first start, the companion removes the saved mini-player window settings. You can keep your existing extension and token.
 
 ## [1.6.5] - 2026-11-16
