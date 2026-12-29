@@ -45,9 +45,9 @@ Choose **Open first steps** in the companion tray menu to open **Getting started
 
 These setup controls apply to extension 1.5.0 and later. Version 1.4.0 has separate **Save** and **Test connection** buttons on its options page. The popup keeps **Test connection** in all versions.
 
-**Each browser profile and each store/local installation has its own settings.** Copy the token into the options of the installation you actually use. Enable only one YTMPresence extension per profile. A version number alone cannot distinguish an unreleased checkout from the published extension.
+Each browser profile keeps separate settings for the store and local copies of the extension. **Enable only one YTMPresence extension per profile.** Paste the token into the options of the copy you use.
 
-The popup and options show the extension version, installation type and companion version, if available. Installation types are “Package installation”, “Local/unpacked”, “Managed” and “Unknown”; “Package installation” does not confirm a store installation. A missing companion version appears as “Not reported”. Version differences alone do not prevent a connection.
+Check the popup or options for the extension version, installation type and companion version. A local build can have the same version as the published extension. **Package installation** alone cannot tell you where the package came from. The other labels are **Local/unpacked**, **Managed** and **Unknown**. If the companion omits its version, the extension shows **Not reported**. Different versions can still connect.
 
 | Status or result | Next action |
 | --- | --- |
@@ -106,7 +106,7 @@ Store copy and privacy information:
 
 ## Updates
 
-Choose `Check for updates` in the tray menu to check the latest GitHub release. The menu stays open during the check, and a found update appears as its own entry. If `CheckForUpdatesOnStartup` is enabled, the app also checks once at startup.
+Choose **Check for updates** in the tray menu. The menu stays open while the app checks GitHub. If a newer version is available, it appears below the command. Enable `CheckForUpdatesOnStartup` to check when the app starts.
 
 In 1.7.0, the menu entry and notification open the release page if the app lacks a valid public key or the release lacks a setup or checksum file. Otherwise they open the update window. Choose **Download** to verify the signature and fetch the installer. **Install** becomes available after verification.
 
