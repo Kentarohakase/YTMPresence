@@ -44,10 +44,10 @@
             <TextBlock x:Name="StatusText" Style="{StaticResource StatusMessage}" />
         </ScrollViewer>
         <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,6,0,0">
-            <Button x:Name="InstallButton" Content="{x:Static tw:UiText.ButtonInstall}"
-                    Click="InstallButton_Click" />
             <Button x:Name="DownloadOnlyButton" Content="{x:Static tw:UiText.ButtonDownloadOnly}"
-                    Click="DownloadOnlyButton_Click" />
+                    IsEnabled="False" Click="DownloadOnlyButton_Click" />
+            <Button x:Name="InstallButton" Content="{x:Static tw:UiText.ButtonInstall}"
+                    IsEnabled="False" Click="InstallButton_Click" />
             <Button x:Name="OpenReleaseButton" Content="{x:Static tw:UiText.ButtonOpenRelease}"
                     Click="OpenReleaseButton_Click" />
             <Button x:Name="CancelButton" Content="{x:Static tw:UiText.ButtonCancel}"

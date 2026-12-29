@@ -63,8 +63,13 @@ try {
   New-Item -ItemType Directory -Path $assetRoot -Force | Out-Null
   Copy-Item -LiteralPath $resolvedSetup -Destination (Join-Path $assetRoot $setupFileName)
 
-  $setupHash = (Get-FileHash -LiteralPath $resolvedSetup -Algorithm SHA256).Hash.ToLowerInvariant()
-  Set-Content -LiteralPath $checksumsPath -Value "$setupHash  $setupFileName" -Encoding ASCII
+  # Die Signatur gilt für die Originalbytes der gesamten Liste, auch auf Loopback.
+  $sourceChecksums = Join-Path (Split-Path -Parent $resolvedSetup) "SHA256SUMS.txt"
+  if (!(Test-Path -LiteralPath "$sourceChecksums.sig" -PathType Leaf)) {
+    throw "A signed update fixture is required. See docs/UPDATE_SIGNING.md."
+  }
+  Copy-Item -LiteralPath $sourceChecksums -Destination $checksumsPath
+  Copy-Item -LiteralPath "$sourceChecksums.sig" -Destination "$checksumsPath.sig"
 
   $release = [ordered]@{
     tag_name = "v$Version"
@@ -79,6 +84,10 @@ try {
       [ordered]@{
         name = "SHA256SUMS.txt"
         browser_download_url = "$baseUrl/assets/SHA256SUMS.txt"
+      },
+      [ordered]@{
+        name = "SHA256SUMS.txt.sig"
+        browser_download_url = "$baseUrl/assets/SHA256SUMS.txt.sig"
       }
     )
   }
@@ -234,7 +243,7 @@ try {
   Write-Host ""
   Write-Host "1. Start the installed older YTMPresence version."
   Write-Host "2. Use the tray menu to search for updates."
-  Write-Host "3. Click 'Herunterladen und installieren'."
+  Write-Host "3. Click 'Download', wait for signature verification, then click 'Install'."
   Write-Host "4. Verify that YTMPresence closes but the setup window stays open."
   Write-Host "5. Finish the setup and verify the installed version."
   Write-Host ""

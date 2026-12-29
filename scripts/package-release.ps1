@@ -232,6 +232,8 @@ else {
 # die Prüfsummenliste erzeugen. Ab hier darf kein Artefakt mehr verändert
 # werden; verify-release.ps1 verifiziert die Liste nur noch (kein Neuschreiben).
 $checksumPath = Join-Path $releaseRoot "SHA256SUMS.txt"
+# Nach jedem Neuaufbau muss der Herausgeber die neue Liste separat freigeben.
+Remove-ReleasePath -Path "$checksumPath.sig"
 $checksumFiles = @($bundleZip, $extensionZip, $extensionFirefoxZip)
 if (-not $SkipInstaller) {
     $checksumFiles += $setupPath

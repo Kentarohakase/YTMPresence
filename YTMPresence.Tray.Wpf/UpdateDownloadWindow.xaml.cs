@@ -30,14 +30,16 @@ public partial class UpdateDownloadWindow : Window
     _update = update;
     _settings = settings;
 
-    SummaryText.Text = UiText.UpdateSummary(_update.LatestVersion);
+    SummaryText.Text = CanDownloadUpdate()
+      ? UiText.UpdateSummary(_update.LatestVersion)
+      : UiText.UpdateAvailable(_update.LatestVersion);
     SetupFileText.Text = _update.SetupAssetName ?? "";
     TargetPathText.Text = TemporaryUpdateWorkspace.GetDefaultRoot();
 
-    var hasSetupDownload = HasCompleteUpdateAssets();
-    InstallButton.IsEnabled = hasSetupDownload;
-    DownloadOnlyButton.IsEnabled = hasSetupDownload;
-    if (!hasSetupDownload)
+    ResetButtons();
+    if (!UpdateDownloadService.IsSigningConfigured)
+      SetStatus(UiText.UpdateNoSigningKey, isError: true);
+    else if (!CanDownloadUpdate())
       SetStatus(string.IsNullOrWhiteSpace(_update.ChecksumsDownloadUrl)
         ? UiText.UpdateNoChecksumsAsset
         : UiText.UpdateNoSetupAsset, isError: true);
@@ -74,7 +76,7 @@ public partial class UpdateDownloadWindow : Window
   /// <summary>Behandelt alle Fehler selbst; die aufrufenden Eventhandler bleiben dadurch sicher.</summary>
   private async Task RunUpdateAsync(bool startInstaller)
   {
-    if (_isBusy || _setupStarted || !HasCompleteUpdateAssets())
+    if (_isBusy || _setupStarted || !CanDownloadUpdate())
       return;
 
     _isBusy = true;
@@ -84,45 +86,40 @@ public partial class UpdateDownloadWindow : Window
     CancelButton.Content = UiText.ButtonCancel;
     _downloadCts = new CancellationTokenSource();
 
-    // Kein Wiederverwenden eines früheren Downloads: jeder Versuch lädt und
-    // verifiziert neu in einem eigenen Verzeichnis.
-    DisposePackage();
-
     try
     {
-      SetStatus(UiText.UpdateStatusPreparing, isError: false);
-      DownloadProgress.IsIndeterminate = true;
-      DownloadProgress.Value = 0;
-
-      var options = new UpdateDownloadOptions
-      {
-        UrlValidator = UpdateUrlValidator.ForSettings(_settings)
-      };
-
-      VerifiedSetupPackage package;
-      using (var service = new UpdateDownloadService(options))
-      {
-        var progress = new Progress<UpdateDownloadProgress>(UpdateProgressDisplay);
-        package = await service.DownloadAndVerifyAsync(_update, progress, _downloadCts.Token);
-      }
-
-      _package = package;
-      DownloadProgress.IsIndeterminate = false;
-      DownloadProgress.Value = 100;
-      ProgressText.Text = UiText.UpdateProgressComplete(FormatBytes(package.Length));
-      TargetPathText.Text = package.FilePath;
-      SetupFileText.Text = package.FileName;
-
       if (!startInstaller)
       {
-        SetStatus(UiText.UpdateStatusDownloadedOnly(package.FilePath), isError: false);
-        ResetButtons();
+        DisposePackage();
+        SetStatus(UiText.UpdateStatusPreparing, isError: false);
+        DownloadProgress.IsIndeterminate = true;
+        DownloadProgress.Value = 0;
+
+        var options = new UpdateDownloadOptions
+        {
+          UrlValidator = UpdateUrlValidator.ForSettings(_settings)
+        };
+        using var service = new UpdateDownloadService(options);
+        var progress = new Progress<UpdateDownloadProgress>(UpdateProgressDisplay);
+        _package = await service.DownloadAndVerifyAsync(_update, progress, _downloadCts.Token);
+        _downloadCts.Token.ThrowIfCancellationRequested();
+
+        DownloadProgress.IsIndeterminate = false;
+        DownloadProgress.Value = 100;
+        ProgressText.Text = UiText.UpdateProgressComplete(FormatBytes(_package.Length));
+        TargetPathText.Text = _package.FilePath;
+        SetupFileText.Text = _package.FileName;
+        SetStatus(UiText.UpdateStatusVerified, isError: false);
         return;
       }
 
+      // Nur das in diesem Fenster geprüfte Paket darf installiert werden.
+      if (_package is not { } package)
+        return;
+
       SetStatus(UiText.UpdateStatusStartingSetup, isError: false);
 
-      // Erneute Prüfung (Existenz, Name, Größe, Hash) direkt vor dem Start;
+      // Erneute Prüfung von Signatur und Datei direkt vor dem Start;
       // die Datei bleibt während des Starts gegen Veränderung gesperrt.
       await UpdateInstaller.LaunchVerifiedSetupAsync(package, StartSetupProcess, _downloadCts.Token);
 
@@ -137,29 +134,28 @@ public partial class UpdateDownloadWindow : Window
     }
     catch (OperationCanceledException)
     {
-      DownloadProgress.IsIndeterminate = false;
+      DiscardDownload();
       SetStatus(UiText.UpdateStatusCancelled, isError: true);
-      ResetButtons();
     }
     catch (Exception ex) when (ex is UpdateSecurityException or UpdateDownloadException)
     {
       Logger.Error(ex, "Update download or verification failed.");
-      DownloadProgress.IsIndeterminate = false;
+      DiscardDownload();
       SetStatus(UiText.UpdateStatusFailed(ex.Message), isError: true);
-      ResetButtons();
     }
     catch (Exception ex)
     {
       Logger.Error(ex, "Unexpected update failure.");
-      DownloadProgress.IsIndeterminate = false;
+      DiscardDownload();
       SetStatus(UiText.UpdateStatusFailed(ex.Message), isError: true);
-      ResetButtons();
     }
     finally
     {
       _isBusy = false;
       _downloadCts?.Dispose();
       _downloadCts = null;
+      if (!_setupStarted)
+        ResetButtons();
     }
   }
 
@@ -306,17 +302,27 @@ public partial class UpdateDownloadWindow : Window
     return $"{value:0.##} {units[unit]}";
   }
 
+  private void DiscardDownload()
+  {
+    DisposePackage();
+    DownloadProgress.IsIndeterminate = false;
+    DownloadProgress.Value = 0;
+    ProgressText.Text = "";
+    TargetPathText.Text = TemporaryUpdateWorkspace.GetDefaultRoot();
+  }
+
   private void ResetButtons()
   {
-    var hasSetupDownload = HasCompleteUpdateAssets();
-    InstallButton.IsEnabled = hasSetupDownload && !_setupStarted;
-    DownloadOnlyButton.IsEnabled = hasSetupDownload && !_setupStarted;
+    var canDownload = CanDownloadUpdate();
+    InstallButton.IsEnabled = canDownload && _package is not null;
+    DownloadOnlyButton.IsEnabled = canDownload && _package is null;
     OpenReleaseButton.IsEnabled = true;
     CancelButton.Content = UiText.ButtonClose;
   }
 
-  private bool HasCompleteUpdateAssets()
-    => !string.IsNullOrWhiteSpace(_update.SetupDownloadUrl) &&
+  private bool CanDownloadUpdate()
+    => UpdateDownloadService.IsSigningConfigured &&
+       !string.IsNullOrWhiteSpace(_update.SetupDownloadUrl) &&
        !string.IsNullOrWhiteSpace(_update.ChecksumsDownloadUrl);
 
   private void SetStatus(string text, bool isError)

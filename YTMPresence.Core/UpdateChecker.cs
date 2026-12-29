@@ -244,7 +244,7 @@ public static class UpdateChecker
   private static UpdateCheckResult Error(string currentVersion, string message)
     => new(false, currentVersion, currentVersion, "https://github.com/Kentarohakase/YTMPresence/releases", message);
 
-  private static bool IsNewer(string latestVersion, string currentVersion)
+  internal static bool IsNewer(string latestVersion, string currentVersion)
   {
     if (!TryParseVersion(latestVersion, out var latest))
       return false;

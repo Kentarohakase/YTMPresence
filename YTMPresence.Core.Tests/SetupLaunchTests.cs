@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 
 using YTMPresence.Core.Updates;
 
@@ -29,7 +30,9 @@ public class SetupLaunchTests : IDisposable
     string? recordedHash = null,
     long? recordedLength = null,
     long maxAllowedBytes = 300L * 1024 * 1024,
-    bool writeFile = true)
+    bool writeFile = true,
+    string? signedHash = null,
+    bool corruptSignature = false)
   {
     content ??= [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -40,8 +43,15 @@ public class SetupLaunchTests : IDisposable
       File.WriteAllBytes(filePath, content);
 
     var hash = recordedHash ?? Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
+    using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    var checksums = Encoding.UTF8.GetBytes($"{signedHash ?? hash}  {SetupName}\n");
+    var signature = key.SignData(checksums, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+    if (corruptSignature)
+      signature[^1] ^= 1;
+
+    var manifest = new SignedUpdateManifest(key.ExportSubjectPublicKeyInfoPem(), checksums, signature);
     return new VerifiedSetupPackage(
-      filePath, SetupName, hash, recordedLength ?? content.LongLength, workspace, maxAllowedBytes);
+      filePath, SetupName, hash, recordedLength ?? content.LongLength, workspace, maxAllowedBytes, manifest);
   }
 
   [Fact]
@@ -59,6 +69,28 @@ public class SetupLaunchTests : IDisposable
     Assert.True(result);
     Assert.Equal(package.FilePath, startedPath);
     Assert.True(Path.IsPathRooted(startedPath));
+  }
+
+  [Fact]
+  public async Task InvalidSignature_BlocksLaunchEvenWithMatchingFileAndHash()
+  {
+    using var package = CreatePackage(corruptSignature: true);
+    var started = false;
+
+    await Assert.ThrowsAsync<UpdateSecurityException>(
+      () => UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => started = true));
+    Assert.False(started);
+  }
+
+  [Fact]
+  public async Task ValidSignatureForDifferentHash_BlocksLaunch()
+  {
+    using var package = CreatePackage(signedHash: new string('a', 64));
+    var started = false;
+
+    await Assert.ThrowsAsync<UpdateSecurityException>(
+      () => UpdateInstaller.LaunchVerifiedSetupAsync(package, _ => started = true));
+    Assert.False(started);
   }
 
   [Fact]

@@ -3,7 +3,6 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace YTMPresence.Core.Updates;
 
@@ -11,6 +10,9 @@ public sealed record UpdateDownloadProgress(long BytesDownloaded, long? TotalByt
 
 public sealed record UpdateDownloadOptions
 {
+  // Nur intern für Tests austauschbar. Die App verwendet immer den eingebetteten Schlüssel.
+  internal string? SigningPublicKeyPem { get; init; } = SignedUpdateManifest.EmbeddedKey;
+
   public UpdateUrlValidator UrlValidator { get; init; } = new();
   public DownloadSizePolicy SizePolicy { get; init; } = DownloadSizePolicy.Default;
 
@@ -33,7 +35,7 @@ public sealed record UpdateDownloadOptions
 /// <summary>
 /// Lädt Prüfsummendatei und Setup eines Updates herunter und verifiziert sie.
 ///
-/// Ablauf pro Versuch: eindeutiges Temp-Verzeichnis → SHA256SUMS.txt laden →
+/// Ablauf pro Versuch: eindeutiges Temp-Verzeichnis → signierte SHA256SUMS.txt prüfen →
 /// erwarteten Hash exakt auflösen → Setup in eine .part-Datei streamen
 /// (Größenlimit + Timeouts) → Stream schließen → SHA256 berechnen → bei
 /// Übereinstimmung atomar auf den finalen Namen verschieben. Jeder Fehler
@@ -45,6 +47,7 @@ public sealed record UpdateDownloadOptions
 public sealed class UpdateDownloadService : IDisposable
 {
   private const int CopyBufferBytes = 128 * 1024;
+  public static bool IsSigningConfigured { get; } = SignedUpdateManifest.IsKeyValid(SignedUpdateManifest.EmbeddedKey);
 
   private readonly UpdateDownloadOptions _options;
   private readonly HttpClient _http;
@@ -64,8 +67,7 @@ public sealed class UpdateDownloadService : IDisposable
   }
 
   /// <summary>
-  /// Lädt und verifiziert das Setup aus <paramref name="update"/>. Ohne verfügbare
-  /// und passende SHA256-Prüfsumme wird kein Paket zurückgegeben (fail closed).
+  /// Lädt das Setup nur mit gültiger Signatur der versionsgebundenen Prüfsumme.
   /// </summary>
   public async Task<VerifiedSetupPackage> DownloadAndVerifyAsync(
     UpdateCheckResult update,
@@ -86,13 +88,26 @@ public sealed class UpdateDownloadService : IDisposable
     var checksumsUri = _options.UrlValidator.Validate(update.ChecksumsDownloadUrl, "Checksums download");
     var fileName = ResolveSetupFileName(update, setupUri);
     EnsureOriginalAssetFileName(checksumsUri, UpdateArtifactNames.ChecksumsFileName, "Checksums download");
+    if (!update.IsUpdateAvailable || !Version.TryParse(update.LatestVersion, out _) ||
+        !UpdateChecker.IsNewer(update.LatestVersion, update.CurrentVersion) ||
+        !string.Equals(fileName, $"YTMPresence-{update.LatestVersion}-win-x64-setup.exe", StringComparison.Ordinal))
+      throw new UpdateSecurityException("The setup must match the advertised newer version.");
+
+    if (!SignedUpdateManifest.IsKeyValid(_options.SigningPublicKeyPem))
+      throw new UpdateSecurityException("No valid update signing public key is embedded in this build.");
+
+    var signatureUri = _options.UrlValidator.Validate(
+      new Uri(checksumsUri, UpdateArtifactNames.ChecksumsFileName + ".sig"), "Signature download");
 
     var workspace = TemporaryUpdateWorkspace.Create(workspaceRoot);
     try
     {
-      var checksumsText = await DownloadTextAsync(checksumsUri, _options.SizePolicy.MaxChecksumsBytes, ct)
+      var checksums = await DownloadMetadataAsync(checksumsUri, _options.SizePolicy.MaxChecksumsBytes, "checksums", ct)
         .ConfigureAwait(false);
-      var expectedHash = ChecksumFileParser.GetRequiredSha256(checksumsText, fileName);
+      var signature = await DownloadMetadataAsync(signatureUri, SignedUpdateManifest.MaxSignatureBytes, "signature", ct)
+        .ConfigureAwait(false);
+      var manifest = new SignedUpdateManifest(_options.SigningPublicKeyPem, checksums, signature);
+      var expectedHash = manifest.GetVerifiedHash(fileName);
 
       var partPath = Path.Combine(workspace.Directory, fileName + ".part");
       var finalPath = Path.Combine(workspace.Directory, fileName);
@@ -110,7 +125,7 @@ public sealed class UpdateDownloadService : IDisposable
 
       Logger.Info($"Update setup verified: {fileName} ({length} bytes, SHA256 {expectedHash}).");
       return new VerifiedSetupPackage(
-        finalPath, fileName, expectedHash, length, workspace, _options.SizePolicy.MaxSetupBytes);
+        finalPath, fileName, expectedHash, length, workspace, _options.SizePolicy.MaxSetupBytes, manifest);
     }
     catch
     {
@@ -153,7 +168,7 @@ public sealed class UpdateDownloadService : IDisposable
         $"{context}: the file name '{actualFileName}' in the URL does not exactly match the expected artifact '{expectedFileName}'.");
   }
 
-  private async Task<string> DownloadTextAsync(Uri uri, long maxBytes, CancellationToken ct)
+  private async Task<byte[]> DownloadMetadataAsync(Uri uri, long maxBytes, string kind, CancellationToken ct)
   {
     using var overallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
     overallCts.CancelAfter(_options.OverallChecksumsTimeout);
@@ -167,24 +182,19 @@ public sealed class UpdateDownloadService : IDisposable
       await CopyBoundedAsync(
         response, buffer, maxBytes, progress: null, totalForProgress: null, overallCts.Token).ConfigureAwait(false);
 
-      return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
-        .GetString(buffer.ToArray());
+      return buffer.ToArray();
     }
     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
     {
-      throw new UpdateDownloadException("Timed out while loading the checksums file.");
+      throw new UpdateDownloadException($"Timed out while loading the {kind} file.");
     }
     catch (HttpRequestException ex)
     {
-      throw new UpdateDownloadException($"Network error while loading the checksums file: {ex.Message}", ex);
+      throw new UpdateDownloadException($"Network error while loading the {kind} file: {ex.Message}", ex);
     }
     catch (IOException ex)
     {
-      throw new UpdateDownloadException($"The checksums download was interrupted: {ex.Message}", ex);
-    }
-    catch (DecoderFallbackException ex)
-    {
-      throw new UpdateSecurityException("The checksums file is not valid UTF-8.", ex);
+      throw new UpdateDownloadException($"The {kind} download was interrupted: {ex.Message}", ex);
     }
   }
 
