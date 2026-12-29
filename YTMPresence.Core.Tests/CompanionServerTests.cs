@@ -531,6 +531,12 @@ public class CompanionServerTests
     Assert.Null(expired.LastTitle);
     Assert.Null(expired.SongLink);
     Assert.Null(server.GetCurrentSongLink(displayed));
+    Assert.False(await server.SendPlayerCommandAsync("next", cts.Token));
+
+    await SendAsync(client, PlaybackJson("Resumed", true), cts.Token);
+    await KeepAliveAsync(client, cts.Token);
+    Assert.True(await server.SendPlayerCommandAsync("next", cts.Token));
+    Assert.Contains("\"command\":\"next\"", await ReceiveAsync(client, cts.Token));
   }
 
   [Fact]
@@ -732,6 +738,28 @@ public class CompanionServerTests
     Assert.Contains("\"type\":\"YTM_COMMAND\"", command);
     Assert.Contains("\"command\":\"play-pause\"", command);
     Assert.Null(await TryReceiveAsync(paused, TimeSpan.FromMilliseconds(500)));
+  }
+
+  [Fact]
+  public async Task BrowserClose_IsAcknowledgedAndAllowsAFreshConnection()
+  {
+    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    var port = GetFreePort();
+    await using var server = CreateServer(port);
+    await server.StartAsync();
+    using var first = await ConnectAsync(port, cts.Token);
+    await SendAsync(first, PlaybackJson("First", true), cts.Token);
+    await KeepAliveAsync(first, cts.Token);
+    await first.CloseAsync(WebSocketCloseStatus.NormalClosure, null, cts.Token);
+    Assert.Equal(WebSocketCloseStatus.NormalClosure, first.CloseStatus);
+    await PollUntilAsync(() => server.GetStatusSnapshot().ConnectedClients == 0, TimeSpan.FromSeconds(5));
+    Assert.False(server.GetStatusSnapshot().HasCurrentTrack);
+
+    using var second = await ConnectAsync(port, cts.Token);
+    await SendAsync(second, PlaybackJson("Second", false), cts.Token);
+    await KeepAliveAsync(second, cts.Token);
+    Assert.Equal("Second", server.GetStatusSnapshot().LastTitle);
+    Assert.Equal(1, server.GetStatusSnapshot().ConnectedClients);
   }
 
   [Fact]

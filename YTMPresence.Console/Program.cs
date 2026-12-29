@@ -1,8 +1,8 @@
 ﻿using YTMPresence.Core;
 
+var german = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de";
 var settingsPath = SettingsStore.GetDefaultSettingsPath();
 var settings = SettingsStore.LoadOrCreateDefault(settingsPath);
-SettingsStore.Save(settingsPath, settings);
 
 using var stopCts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
@@ -12,11 +12,22 @@ Console.CancelKeyPress += (_, e) =>
 };
 
 await using var server = new CompanionServer(settings);
-await server.StartAsync();
+try
+{
+  await server.StartAsync();
+}
+catch (Exception ex) when (CompanionServer.IsAddressInUse(ex))
+{
+  Console.Error.WriteLine(german
+      ? $"Port {settings.ListenPort} ist bereits belegt. Läuft der Companion schon?"
+      : $"Port {settings.ListenPort} is in use. Is the companion already running?");
+  Environment.ExitCode = 1;
+  return;
+}
 
-Console.WriteLine($"Companion läuft: {settings.GetWebSocketEndpoint()}");
-Console.WriteLine($"Settings: {settingsPath}");
-Console.WriteLine("Strg+C zum Beenden.");
+Console.WriteLine((german ? "Companion läuft: " : "Companion running: ") + settings.GetWebSocketEndpoint());
+Console.WriteLine((german ? "Einstellungen: " : "Settings: ") + settingsPath);
+Console.WriteLine(german ? "Strg+C zum Beenden." : "Press Ctrl+C to exit.");
 
 try
 {

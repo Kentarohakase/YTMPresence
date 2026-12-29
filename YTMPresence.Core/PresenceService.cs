@@ -244,7 +244,7 @@ public sealed class PresenceService
     // ihn nicht; ein Update folgt bei Track, Wiedergabestatus, Bild,
     // Pausenposition oder Spulen. Das Bild gehört dazu, damit ein
     // nachgereichtes Cover die Presence aktualisiert.
-    var key = $"{state.IsPlaying}|{title}|{artist}|{trackUrl}|{largeImage}|{activity.State}|" +
+    var key = $"{state.IsPlaying}|{title}|{artist}|{trackUrl}|{largeImage}|{activity.Assets?.LargeText}|{activity.State}|" +
         $"{activity.StatusDisplayType}|{timestamps?.StartUnixSeconds}-{timestamps?.EndUnixSeconds}";
 
     // Neue Zeitstempel im selben Track heißen Spulen oder ein Hänger beim
@@ -252,7 +252,9 @@ public sealed class PresenceService
     // folgen, nicht erst nach dem Mindestintervall.
     var seeked = timestamps is not null && _lastSentTimestamps is not null && timestamps != _lastSentTimestamps;
 
-    await TryUpdateAsync(selection, key, activity, force: criticalChange || seeked, ct);
+    // Nach einer Pause folgt unter Umständen keine weitere Meldung. Die
+    // letzte Position und ein nachgereichtes Cover dürfen nicht verloren gehen.
+    await TryUpdateAsync(selection, key, activity, force: criticalChange || seeked || !state.IsPlaying, ct);
   }
 
   public async Task ClearIfIdleAsync(CancellationToken ct)
@@ -349,8 +351,9 @@ public sealed class PresenceService
     var reconnecting = !_discord.IsReady;
     var changed = !sameActivity || reconnecting;
 
-    // Critical changes (Track oder Play/Pause) sofort zulassen
-    var allowed = force || (now - _lastUpdateUtc) >= minInterval;
+    // Das Mindestintervall gilt innerhalb einer Verbindung. Nach einem
+    // Neustart könnte eine Pause sonst vor dem ersten Update ablaufen.
+    var allowed = force || reconnecting || _lastPresenceKey is null || (now - _lastUpdateUtc) >= minInterval;
 
     if (!changed || !allowed)
       return;
@@ -417,11 +420,12 @@ public sealed class PresenceService
     // das Symbol erhalten.
     var showsAlbumArt = !string.Equals(largeImage, _settings.Assets.LargeImageKey, StringComparison.Ordinal);
 
+    var largeText = string.IsNullOrWhiteSpace(album)
+        ? _settings.Assets.LargeImageText
+        : $"{album} · {_settings.Assets.LargeImageText}";
     var assets = new DiscordAssets(
         LargeImage: largeImage,
-        LargeText: string.IsNullOrWhiteSpace(album)
-            ? _settings.Assets.LargeImageText
-            : $"{album} · {_settings.Assets.LargeImageText}",
+        LargeText: Clamp(largeText, 128),
         SmallImage: showsAlbumArt ? null
             : state.IsPlaying ? _settings.Assets.PlaySmallImageKey : _settings.Assets.PauseSmallImageKey,
         SmallText: showsAlbumArt ? null
@@ -465,7 +469,7 @@ public sealed class PresenceService
     // ("YouTube Music"); Details ist hier der Songtitel.
     return new DiscordActivity(
         Details: title,
-        State: stateLine,
+        State: Clamp(stateLine, 128),
         Timestamps: timestamps,
         Assets: assets,
         Buttons: buttons.ToArray(),
@@ -519,8 +523,7 @@ public sealed class PresenceService
     if (!string.Equals(url, _lastRejectedAlbumArtUrl, StringComparison.Ordinal))
     {
       _lastRejectedAlbumArtUrl = url;
-      var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "<invalid>";
-      Logger.Info($"Album art not used for Discord (host '{host}', length {url.Length}); using the default image.");
+      Logger.Info($"Album art not used for Discord (URL length {url.Length}). Using the default image.");
     }
 
     return fallback;
@@ -678,8 +681,8 @@ public sealed class PresenceService
   {
     if (!double.IsFinite(seconds) || seconds < 0) return "0:00";
     var ts = TimeSpan.FromSeconds(seconds);
-    return ts.Hours > 0
-        ? $"{ts.Hours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+    return ts.TotalHours >= 1
+        ? $"{(long)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
         : $"{ts.Minutes}:{ts.Seconds:D2}";
   }
 
@@ -812,10 +815,14 @@ public sealed class PresenceService
     }
   }
 
-  private static string Clamp(string s, int max)
+  internal static string Clamp(string s, int max)
   {
     s = s.Trim();
-    return s.Length <= max ? s : s[..max];
+    if (s.Length <= max)
+      return s;
+    if (max > 0 && char.IsHighSurrogate(s[max - 1]))
+      max--;
+    return s[..max].TrimEnd();
   }
 
   private static string ResolveArtist(YtmState state)

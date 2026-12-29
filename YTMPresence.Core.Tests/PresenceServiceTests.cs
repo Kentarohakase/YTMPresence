@@ -114,7 +114,7 @@ public class PresenceServiceTests
   public async Task ReconnectSupersededDuringHandshake_StillSendsTheLatestTrackOnce()
   {
     var discord = new FakeDiscordClient();
-    var service = new PresenceService(discord, new AppSettings { MinDiscordUpdateSeconds = 0 });
+    var service = new PresenceService(discord, new AppSettings { MinDiscordUpdateSeconds = 300 });
     await service.HandleAsync(Playing(), CancellationToken.None);
     var connection = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     discord.Connection = connection.Task;
@@ -787,6 +787,43 @@ public class PresenceServiceTests
   private static YtmState PlayingAt(double position, bool isPlaying = true)
     => Playing(isPlaying: isPlaying) with { Album = "Album", PositionSeconds = position, DurationSeconds = 200 };
 
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task LongMetadata_FitsAfterFormattingAndKeepsSurrogatePairsIntact(bool playing)
+  {
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings());
+    var title = new string('T', 127);
+    var state = PlayingAt(10, playing) with
+    {
+      Title = title + "🎵",
+      Artist = new string('A', 125),
+      Album = new string('L', 127) + "🎵"
+    };
+    await service.HandleAsync(state, CancellationToken.None);
+
+    var activity = Assert.IsType<DiscordActivity>(discord.LastActivity);
+    Assert.Equal(title, activity.Details);
+    Assert.InRange(activity.State!.Length, 1, 128);
+    Assert.Equal(new string('L', 127), activity.Assets?.LargeText);
+  }
+
+  [Fact]
+  public async Task PausedLongRecording_ShowsTotalHoursAndUpdatesLateAlbumDetails()
+  {
+    var discord = new FakeDiscordClient();
+    var service = new PresenceService(discord, new AppSettings());
+    var state = PlayingAt(90062, false) with { DurationSeconds = 91000, Album = null };
+    await service.HandleAsync(state, CancellationToken.None);
+    await service.HandleAsync(state with { Album = "Album" }, CancellationToken.None);
+    await service.HandleAsync(state with { Album = "Album" }, CancellationToken.None);
+
+    Assert.Equal(2, discord.SetCount);
+    Assert.Equal(PresenceText.PausedAt("25:01:02", "Artist"), discord.LastActivity?.State);
+    Assert.Equal("Album · YouTube Music", discord.LastActivity?.Assets?.LargeText);
+  }
+
   [Fact]
   public async Task PlayingTrack_LeavesTheTimeToDiscordsProgressBar()
   {
@@ -866,7 +903,7 @@ public class PresenceServiceTests
     // Bei Pause schickt die Extension keinen neuen Status. Nach einem
     // Neustart von Discord fehlte die Presence deshalb bis zum nächsten Play.
     var discord = new FakeDiscordClient();
-    var service = new PresenceService(discord, new AppSettings { MinDiscordUpdateSeconds = 0 });
+    var service = new PresenceService(discord, new AppSettings { MinDiscordUpdateSeconds = 300 });
 
     await service.HandleAsync(PlayingAt(50, isPlaying: false), CancellationToken.None);
     var sent = discord.LastActivity;
@@ -910,7 +947,7 @@ public class PresenceServiceTests
   public async Task SeekWhilePaused_UpdatesThePausedPosition()
   {
     var discord = new FakeDiscordClient();
-    var service = new PresenceService(discord, new AppSettings { MinDiscordUpdateSeconds = 0 });
+    var service = new PresenceService(discord, new AppSettings());
 
     await service.HandleAsync(PlayingAt(10, isPlaying: false), CancellationToken.None);
     await service.HandleAsync(PlayingAt(50, isPlaying: false), CancellationToken.None);

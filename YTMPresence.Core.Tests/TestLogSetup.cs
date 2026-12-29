@@ -17,6 +17,33 @@ internal static class TestLogSetup
 
 public class TestLogSetupTests
 {
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void Startup_ToleratesAnUnavailableLogDirectoryOrFile(bool blockDirectory)
+  {
+    var temp = Directory.CreateTempSubdirectory("YTMPresence-Log-");
+    try
+    {
+      var directory = Path.Combine(temp.FullName, "logs");
+      var path = Path.Combine(directory, "app.log");
+      if (blockDirectory)
+        File.WriteAllText(directory, "existing file");
+      else
+        Directory.CreateDirectory(path);
+
+      Assert.Equal(path, Logger.PrepareLogFile(directory));
+      if (blockDirectory)
+        Assert.Equal("existing file", File.ReadAllText(directory));
+      else
+        Assert.True(Directory.Exists(path));
+    }
+    finally
+    {
+      temp.Delete(recursive: true);
+    }
+  }
+
   [Fact]
   public void TestRuns_LogOutsideTheInstalledAppsLogFolder()
   {

@@ -114,6 +114,70 @@ public class DiscordIpcReplyTests
     var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => connect.WaitAsync(TestTimeout));
     Assert.Contains("Invalid Client ID", ex.Message);
     Assert.Contains("4000", ex.Message);
+
+    var retry = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => client.EnsureConnectedAsync(CancellationToken.None));
+    Assert.Equal(ex.Message, retry.Message);
+  }
+
+  [Fact]
+  public async Task CancelledHandshake_AllowsImmediateReconnect()
+  {
+    await using var first = new FakeDiscord();
+    await using var second = new FakeDiscord();
+    var attempts = 0;
+    await using var client = new DiscordIpcClient(
+        "123", _ => Task.FromResult((++attempts == 1 ? first : second).OpenStream()),
+        TestTimeout, TestTimeout);
+    using var cts = new CancellationTokenSource();
+
+    var cancelled = client.EnsureConnectedAsync(cts.Token);
+    await first.ReadHandshakeAsync();
+    cts.Cancel();
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(TestTimeout));
+    Assert.False(client.IsReady);
+
+    var reconnect = client.EnsureConnectedAsync(CancellationToken.None);
+    await second.ReadHandshakeAsync();
+    await second.SendReadyAsync();
+    await reconnect.WaitAsync(TestTimeout);
+    var set = client.SetActivityAsync(Activity, CancellationToken.None);
+    var command = await second.ReadCommandAsync();
+    await second.ReplyAsync(command.Nonce);
+    Assert.Equal(DiscordCommandOutcome.Accepted, (await set.WaitAsync(TestTimeout)).Outcome);
+    Assert.Equal(2, attempts);
+  }
+
+  [Fact]
+  public async Task Disconnect_FailsAllPendingCommandsAndAllowsANewHandshake()
+  {
+    await using var first = new FakeDiscord();
+    await using var second = new FakeDiscord();
+    var attempts = 0;
+    await using var client = new DiscordIpcClient(
+        "123", _ => Task.FromResult((++attempts == 1 ? first : second).OpenStream()),
+        TestTimeout, TestTimeout);
+
+    var connect = client.EnsureConnectedAsync(CancellationToken.None);
+    await first.ReadHandshakeAsync();
+    await first.SendReadyAsync();
+    await connect.WaitAsync(TestTimeout);
+    var set = client.SetActivityAsync(Activity, CancellationToken.None);
+    var clear = client.ClearActivityAsync(CancellationToken.None);
+    await first.ReadCommandAsync();
+    await first.ReadCommandAsync();
+    await first.CloseAsync();
+    await Assert.ThrowsAsync<InvalidOperationException>(() => set.WaitAsync(TestTimeout));
+    await Assert.ThrowsAsync<InvalidOperationException>(() => clear.WaitAsync(TestTimeout));
+    Assert.False(client.IsReady);
+
+    var reconnect = client.EnsureConnectedAsync(CancellationToken.None);
+    await second.ReadHandshakeAsync();
+    await Assert.ThrowsAsync<InvalidOperationException>(
+        () => client.SetActivityAsync(Activity, CancellationToken.None));
+    await second.SendReadyAsync();
+    await reconnect.WaitAsync(TestTimeout);
+    Assert.True(client.IsReady);
   }
 
   [Fact]
@@ -262,12 +326,13 @@ public class DiscordIpcReplyTests
       _toClientWriter = _toClient.Writer.AsStream();
     }
 
+    public Stream OpenStream() => new DuplexStream(_toClient.Reader.AsStream(), _toDiscord.Writer.AsStream());
+
     public DiscordIpcClient CreateClient(TimeSpan? replyTimeout = null, TimeSpan? readyTimeout = null)
     {
-      var clientStream = new DuplexStream(_toClient.Reader.AsStream(), _toDiscord.Writer.AsStream());
       return new DiscordIpcClient(
           "123",
-          _ => Task.FromResult<Stream>(clientStream),
+          _ => Task.FromResult(OpenStream()),
           replyTimeout ?? TimeSpan.FromSeconds(5),
           readyTimeout ?? TimeSpan.FromSeconds(5));
     }

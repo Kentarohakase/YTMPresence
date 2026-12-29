@@ -29,20 +29,24 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
   private readonly Func<CancellationToken, Task<Stream>> _connect;
   private readonly TimeSpan _replyTimeout;
   private readonly TimeSpan _readyTimeout;
-  private TaskCompletionSource? _ready;
-
+  private string? _lastConnectError;
+  private bool _disposed;
   private const int CloseOpcode = 2;
-  private volatile string? _closeReason;
 
-  // Erst nach READY verbunden. Der Datenstrom existiert schon vorher, deshalb
-  // reicht "_stream ist gesetzt" als Prüfung nicht.
-  private volatile bool _isReady;
-  private readonly ConcurrentDictionary<string, TaskCompletionSource<DiscordCommandResult>> _pendingReplies =
-      new(StringComparer.Ordinal);
-  private Stream? _stream;
-  private CancellationTokenSource? _connectionCts;
+  // Die Leseschleife einer geschlossenen Pipe kann noch laufen, während
+  // die nächste Verbindung bereits auf READY wartet.
+  private sealed class Connection(Stream stream)
+  {
+    internal Stream Stream { get; } = stream;
+    internal CancellationTokenSource Stopped { get; } = new();
+    internal TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal SemaphoreSlim SendLock { get; } = new(1, 1);
+    internal ConcurrentDictionary<string, TaskCompletionSource<DiscordCommandResult>> Replies { get; } =
+        new(StringComparer.Ordinal);
+  }
+
+  private Connection? _connection;
   private readonly SemaphoreSlim _connectLock = new(1, 1);
-  private readonly SemaphoreSlim _sendLock = new(1, 1);
 
   private static readonly JsonSerializerOptions JsonOptions = new()
   {
@@ -67,61 +71,63 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
     _readyTimeout = readyTimeout;
   }
 
-  public bool IsReady => _isReady;
+  public bool IsReady => Volatile.Read(ref _connection)?.Ready.Task.IsCompletedSuccessfully == true;
 
   public async Task EnsureConnectedAsync(CancellationToken ct)
   {
-    if (_isReady) return;
+    if (IsReady) return;
 
     await _connectLock.WaitAsync(ct);
     try
     {
-      if (_isReady) return;
+      ObjectDisposedException.ThrowIf(_disposed, this);
+      if (IsReady) return;
 
-      // Während der Cooldown-Phase nicht erneut alle Pipes durchprobieren.
       if (DateTimeOffset.UtcNow < _nextConnectAttemptUtc)
+      {
+        if (_lastConnectError is not null)
+          throw new InvalidOperationException(_lastConnectError);
         throw new DiscordUnavailableException(UnavailableMessage);
+      }
 
+      Connection? connection = null;
       try
       {
-        _stream = await _connect(ct);
+        connection = new Connection(await _connect(ct));
+        Volatile.Write(ref _connection, connection);
+        var handshake = JsonSerializer.Serialize(new { v = 1, client_id = _clientId }, JsonOptions);
+        await SendRawJsonFrameAsync(connection, 0, handshake, ct);
+
+        // Discord verwirft Befehle vor READY. Bei einem pausierten Track
+        // kommt danach möglicherweise keine weitere Nachricht.
+        var stopped = connection.Stopped.Token;
+        _ = Task.Run(() => DrainIncomingAsync(connection, stopped));
+        try
+        {
+          await connection.Ready.Task.WaitAsync(_readyTimeout, ct);
+        }
+        catch (TimeoutException ex)
+        {
+          throw new InvalidOperationException("Discord did not confirm the connection.", ex);
+        }
       }
-      catch when (!ct.IsCancellationRequested)
+      catch (Exception ex)
       {
-        _nextConnectAttemptUtc = DateTimeOffset.UtcNow + ConnectCooldown;
+        if (connection is not null)
+          await ResetAsync(connection);
+
+        // Schließt der Browser während des Handshakes, darf die nächste
+        // Quelle sofort verbinden. Bei Fehlern bleibt der Grund erhalten.
+        if (!ct.IsCancellationRequested)
+        {
+          _lastConnectError = ex is DiscordUnavailableException ? null : ex.Message;
+          _nextConnectAttemptUtc = DateTimeOffset.UtcNow + ConnectCooldown;
+        }
         throw;
       }
 
-      _connectionCts = new CancellationTokenSource();
-      _ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-      var ready = _ready.Task;
-
-      try
-      {
-        await SendHandshakeAsync(ct);
-
-        // Discord verwirft Befehle, die vor READY ankommen, ohne jede Antwort.
-        // Ohne dieses Warten ging die erste Presence nach jedem Verbinden
-        // verloren; bei einem pausierten Track kam danach lange keine weitere.
-        _ = Task.Run(() => DrainIncomingAsync(_connectionCts.Token));
-        await ready.WaitAsync(_readyTimeout, ct);
-      }
-      catch (TimeoutException)
-      {
-        await ResetAsync();
-        _nextConnectAttemptUtc = DateTimeOffset.UtcNow + ConnectCooldown;
-        throw new InvalidOperationException("Discord did not confirm the connection.");
-      }
-      catch
-      {
-        await ResetAsync();
-        _nextConnectAttemptUtc = DateTimeOffset.UtcNow + ConnectCooldown;
-        throw;
-      }
-
-      // Verbindung steht: Cooldown zurücksetzen.
+      _lastConnectError = null;
       _nextConnectAttemptUtc = DateTimeOffset.MinValue;
-      _isReady = true;
     }
     finally
     {
@@ -184,12 +190,16 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
   /// </summary>
   private async Task<DiscordCommandResult> SendCommandAsync(string nonce, string json, CancellationToken ct)
   {
+    var connection = Volatile.Read(ref _connection);
+    if (connection is null || !connection.Ready.Task.IsCompletedSuccessfully)
+      throw new InvalidOperationException("Discord IPC is not connected.");
+
     var reply = new TaskCompletionSource<DiscordCommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-    _pendingReplies[nonce] = reply;
+    connection.Replies[nonce] = reply;
 
     try
     {
-      await SendRawJsonFrameAsync(1, json, ct);
+      await SendRawJsonFrameAsync(connection, 1, json, ct);
       return await reply.Task.WaitAsync(_replyTimeout, ct);
     }
     catch (TimeoutException)
@@ -199,88 +209,75 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
     }
     finally
     {
-      _pendingReplies.TryRemove(nonce, out _);
+      connection.Replies.TryRemove(nonce, out _);
     }
   }
 
-  private Task SendHandshakeAsync(CancellationToken ct)
+  private async Task SendRawJsonFrameAsync(Connection connection, int opcode, string json, CancellationToken ct)
   {
-    var payload = new { v = 1, client_id = _clientId };
-    return SendJsonFrameAsync(0, payload, ct);
-  }
-
-  private async Task SendJsonFrameAsync(int opcode, object payload, CancellationToken ct)
-  {
-    if (_stream is null) throw new InvalidOperationException("Discord IPC is not connected.");
-
-    await SendRawJsonFrameAsync(opcode, JsonSerializer.Serialize(payload, JsonOptions), ct);
-  }
-
-  private async Task SendRawJsonFrameAsync(int opcode, string json, CancellationToken ct)
-  {
-    if (_stream is null) throw new InvalidOperationException("Discord IPC is not connected.");
-
     var data = Encoding.UTF8.GetBytes(json);
 
     var header = new byte[8];
     BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), opcode);
     BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4, 4), data.Length);
 
-    await _sendLock.WaitAsync(ct);
+    await connection.SendLock.WaitAsync(ct);
     try
     {
-      await _stream.WriteAsync(header.AsMemory(0, 8), ct);
-      await _stream.WriteAsync(data.AsMemory(0, data.Length), ct);
-      await _stream.FlushAsync(ct);
+      if (Volatile.Read(ref _connection) != connection)
+        throw new InvalidOperationException("Discord IPC is not connected.");
+
+      await connection.Stream.WriteAsync(header.AsMemory(0, 8), ct);
+      await connection.Stream.WriteAsync(data.AsMemory(0, data.Length), ct);
+      await connection.Stream.FlushAsync(ct);
     }
     catch
     {
-      await ResetAsync();
+      await ResetAsync(connection);
       throw;
     }
     finally
     {
-      _sendLock.Release();
+      connection.SendLock.Release();
     }
   }
 
-  private async Task DrainIncomingAsync(CancellationToken ct)
+  private async Task DrainIncomingAsync(Connection connection, CancellationToken ct)
   {
     var header = new byte[8];
-
-    while (!ct.IsCancellationRequested && _stream is not null)
+    string? closeReason = null;
+    try
     {
-      try
+      while (!ct.IsCancellationRequested)
       {
-        var stream = _stream;
-        if (stream is null)
-          return;
-
-        await ReadExactAsync(stream, header, ct);
+        await ReadExactAsync(connection.Stream, header, ct);
         var len = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4, 4));
-        if (len < 0 || len > MaxFrameBytes) { await ResetAsync(); return; }
+        if (len < 0 || len > MaxFrameBytes)
+          break;
 
         var body = new byte[len];
-        await ReadExactAsync(stream, body, ct);
-
-        // Opcode 2: Discord beendet die Verbindung und nennt den Grund, etwa
-        // "Invalid Client ID". Ohne ihn stünde in der Diagnose nur, dass die
-        // Verbindung geschlossen wurde.
+        await ReadExactAsync(connection.Stream, body, ct);
         if (BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(0, 4)) == CloseOpcode)
         {
-          _closeReason = DescribeClose(body);
-          Logger.Warn($"Discord closed the connection: {_closeReason}");
-          await ResetAsync();
-          return;
+          closeReason = DescribeClose(body);
+          Logger.Warn("Discord closed the IPC connection.");
+          break;
         }
 
-        HandleReply(body);
+        HandleReply(connection, body);
       }
-      catch
-      {
-        await ResetAsync();
-        return;
-      }
+    }
+    catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+    {
+      // Die Pipe wurde geschlossen.
+    }
+    catch (Exception ex)
+    {
+      Logger.Warn($"Discord IPC read failed ({ex.GetType().Name}).");
+    }
+    finally
+    {
+      await ResetAsync(connection, closeReason);
     }
   }
 
@@ -295,7 +292,7 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
   /// Verbindung bestehen. Frames ohne wartenden Befehl, etwa READY nach dem
   /// Handshake, werden ignoriert; Fehler darunter nur protokolliert.
   /// </summary>
-  private void HandleReply(byte[] body)
+  private static void HandleReply(Connection connection, byte[] body)
   {
     try
     {
@@ -309,7 +306,7 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
 
       if (command == "DISPATCH" && evt == "READY")
       {
-        _ready?.TrySetResult();
+        connection.Ready.TrySetResult();
         return;
       }
 
@@ -318,7 +315,7 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
 
       TaskCompletionSource<DiscordCommandResult>? pending = null;
       if (nonce is not null)
-        _pendingReplies.TryRemove(nonce, out pending);
+        connection.Replies.TryRemove(nonce, out pending);
 
       if (!isError)
       {
@@ -335,7 +332,7 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
         message = TryGetString(data, "message");
       }
 
-      Logger.Warn($"Discord rejected the command '{command ?? "unknown"}' (code {code?.ToString() ?? "none"}): {message ?? "no reason given"}");
+      Logger.Warn($"Discord rejected a command (code {code?.ToString() ?? "none"}).");
       pending?.TrySetResult(DiscordCommandResult.Rejected(code, message));
     }
     catch (JsonException)
@@ -385,25 +382,28 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
   {
     for (var i = 0; i < 10; i++)
     {
+      IDisposable? transport = null;
       try
       {
         if (OperatingSystem.IsWindows())
         {
           var pipe = new NamedPipeClientStream(".", $"discord-ipc-{i}", PipeDirection.InOut, PipeOptions.Asynchronous);
+          transport = pipe;
           await pipe.ConnectAsync(500, ct);
           return pipe;
         }
 
         var path = ResolveUnixIpcPath(i);
         var sock = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        transport = sock;
         await sock.ConnectAsync(new UnixDomainSocketEndPoint(path), ct);
         return new NetworkStream(sock, ownsSocket: true);
       }
-      catch when (ct.IsCancellationRequested)
+      catch
       {
-        throw;
+        transport?.Dispose();
+        ct.ThrowIfCancellationRequested();
       }
-      catch { }
     }
 
     throw new DiscordUnavailableException(UnavailableMessage);
@@ -432,48 +432,45 @@ public sealed class DiscordIpcClient : IDiscordPresenceClient, IAsyncDisposable
     return Path.Combine("/tmp", $"discord-ipc-{index}");
   }
 
-  private async Task ResetAsync()
+  private async Task ResetAsync(Connection connection, string? closeReason = null)
   {
-    _isReady = false;
+    // Nur der erste Fehler einer Verbindung räumt sie auf. Ein späterer
+    // Lesefehler darf keine neuere Verbindung schließen.
+    if (Interlocked.CompareExchange(ref _connection, null, connection) != connection)
+      return;
 
-    try
+    connection.Ready.TrySetException(new InvalidOperationException(closeReason is null
+        ? "The connection to Discord closed before it was ready."
+        : $"Discord closed the connection: {closeReason}"));
+
+    foreach (var nonce in connection.Replies.Keys)
     {
-      try { _connectionCts?.Cancel(); } catch { }
-
-      if (_stream is IAsyncDisposable ad) await ad.DisposeAsync();
-      else _stream?.Dispose();
+      if (connection.Replies.TryRemove(nonce, out var pending))
+        pending.TrySetException(new InvalidOperationException(closeReason is null
+            ? "The connection to Discord closed before it answered."
+            : $"Discord closed the connection: {closeReason}"));
     }
-    catch { }
-    finally
-    {
-      _stream = null;
-      _connectionCts?.Dispose();
-      _connectionCts = null;
 
-      var closeReason = _closeReason;
-      _closeReason = null;
-
-      _ready?.TrySetException(new InvalidOperationException(closeReason is null
-          ? "The connection to Discord closed before it was ready."
-          : $"Discord closed the connection: {closeReason}"));
-      _ready = null;
-
-      // Antworten auf offene Befehle kommen über diese Verbindung nicht mehr.
-      foreach (var nonce in _pendingReplies.Keys)
-      {
-        if (_pendingReplies.TryRemove(nonce, out var pending))
-          pending.TrySetException(new InvalidOperationException(closeReason is null
-              ? "The connection to Discord closed before it answered."
-              : $"Discord closed the connection: {closeReason}"));
-      }
-    }
+    try { connection.Stopped.Cancel(); }
+    catch (AggregateException) { }
+    connection.Stopped.Dispose();
+    try { await connection.Stream.DisposeAsync(); }
+    catch (IOException) { }
   }
 
   public async ValueTask DisposeAsync()
   {
-    await ResetAsync();
-    _connectLock.Dispose();
-    _sendLock.Dispose();
+    await _connectLock.WaitAsync();
+    try
+    {
+      _disposed = true;
+      if (_connection is { } connection)
+        await ResetAsync(connection);
+    }
+    finally
+    {
+      _connectLock.Release();
+    }
   }
 }
 

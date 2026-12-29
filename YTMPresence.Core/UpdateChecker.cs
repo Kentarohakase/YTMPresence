@@ -65,7 +65,7 @@ public static class UpdateChecker
         return Error(currentVersion, "The release response is too large.");
 
       // Begrenztes Einlesen: Das Limit gilt auch ohne Content-Length-Header.
-      await using var stream = await response.Content.ReadAsStreamAsync(ct);
+      await using var stream = await response.Content.ReadAsStreamAsync(overallCts.Token);
       var body = await ReadBoundedAsync(stream, maxMetadataBytes, overallCts.Token);
       if (body is null)
         return Error(currentVersion, "The release response is too large.");
@@ -82,6 +82,10 @@ public static class UpdateChecker
         return Error(currentVersion, "The latest release is marked as a pre-release and is not installed.");
 
       var latestVersion = NormalizeVersionText(release.TagName);
+      if (!TryParseVersion(latestVersion, out var latest) ||
+          !TryParseInstalledVersion(currentVersion, out var installed))
+        return Error(currentVersion, "Cannot compare the release and installed versions.");
+
       var releaseUrl = release.HtmlUrl is { Length: > 0 } htmlUrl && urlValidator.TryValidate(htmlUrl, "Release page", out _)
         ? htmlUrl
         : "https://github.com/Kentarohakase/YTMPresence/releases";
@@ -119,9 +123,8 @@ public static class UpdateChecker
       if (checksumsDownloadUrl is not null && !urlValidator.TryValidate(checksumsDownloadUrl, "Checksums asset", out _))
         return Error(currentVersion, "The checksums URL is not an allowed update source.");
 
-      var isNewer = IsNewer(latestVersion, currentVersion);
       return new UpdateCheckResult(
-        isNewer,
+        latest > installed,
         currentVersion,
         latestVersion,
         releaseUrl,
@@ -245,39 +248,23 @@ public static class UpdateChecker
     => new(false, currentVersion, currentVersion, "https://github.com/Kentarohakase/YTMPresence/releases", message);
 
   internal static bool IsNewer(string latestVersion, string currentVersion)
-  {
-    if (!TryParseVersion(latestVersion, out var latest))
-      return false;
+    => TryParseVersion(NormalizeVersionText(latestVersion), out var latest) &&
+       TryParseInstalledVersion(currentVersion, out var installed) && latest > installed;
 
-    if (!TryParseVersion(currentVersion, out var current))
-      return false;
-
-    return latest.CompareTo(current) > 0;
-  }
+  // Das SDK ergänzt die Informationsversion beim Build um den Commit.
+  private static bool TryParseInstalledVersion(string value, out Version version)
+    => TryParseVersion(NormalizeVersionText(value).Split('+', 2)[0], out version);
 
   private static bool TryParseVersion(string value, out Version version)
   {
     version = new Version(0, 0, 0);
-    var normalized = NormalizeVersionText(value);
-    var main = normalized.Split('+', 2)[0].Split('-', 2)[0];
-    var parts = main.Split('.', StringSplitOptions.RemoveEmptyEntries);
-
-    if (parts.Length is < 2 or > 4)
+    if (!value.All(c => char.IsAsciiDigit(c) || c == '.') ||
+        !Version.TryParse(value, out var parsed))
       return false;
 
-    var numbers = new int[4] { 0, 0, 0, 0 };
-    for (var i = 0; i < parts.Length; i++)
-    {
-      if (!int.TryParse(parts[i], out numbers[i]))
-        return false;
-    }
-
-    version = parts.Length switch
-    {
-      2 => new Version(numbers[0], numbers[1]),
-      3 => new Version(numbers[0], numbers[1], numbers[2]),
-      _ => new Version(numbers[0], numbers[1], numbers[2], numbers[3])
-    };
+    // Version setzt fehlende Komponenten auf -1. 1.7.0.0 und 1.7.0
+    // bezeichnen aber denselben Stand.
+    version = new Version(parsed.Major, parsed.Minor, Math.Max(0, parsed.Build), Math.Max(0, parsed.Revision));
 
     return true;
   }

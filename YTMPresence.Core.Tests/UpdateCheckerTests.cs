@@ -76,6 +76,31 @@ public class UpdateCheckerTests
     Assert.False(result.IsUpdateAvailable);
   }
 
+  [Theory]
+  [InlineData("v1..8.0")]
+  [InlineData("v1.8.0-preview")]
+  [InlineData("v1.8.0.0.0")]
+  [InlineData("vv1.8.0")]
+  [InlineData("latest")]
+  public async Task InvalidReleaseVersion_DoesNotCountAsASuccessfulCheck(string tag)
+  {
+    var result = await Check("1.7.0", ReleaseJson(tag));
+    Assert.False(result.IsUpdateAvailable);
+    Assert.NotNull(result.ErrorMessage);
+    Assert.Null(result.SetupDownloadUrl);
+  }
+
+  [Theory]
+  [InlineData("v1.7.0.0", false)]
+  [InlineData("v1.7.0.1", true)]
+  [InlineData("v1.7.1", true)]
+  public async Task InstalledVersion_IgnoresBuildMetadataAndMissingZeroRevision(string tag, bool newer)
+  {
+    var result = await Check("1.7.0+abcd123", ReleaseJson(tag));
+    Assert.Null(result.ErrorMessage);
+    Assert.Equal(newer, result.IsUpdateAvailable);
+  }
+
   [Fact]
   public async Task OlderVersion_NoUpdate()
   {

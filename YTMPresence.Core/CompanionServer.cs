@@ -193,7 +193,7 @@ public sealed class CompanionServer : IAsyncDisposable
       {
         var rejected = Interlocked.Increment(ref _rejectedOriginCount);
         if (rejected <= 3 || rejected % 10 == 0)
-          Logger.Warn($"Rejected WebSocket connection from disallowed origin '{origin}'. Total: {rejected}");
+          Logger.Warn($"Rejected WebSocket connection from a disallowed origin. Total: {rejected}");
 
         ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
@@ -299,6 +299,12 @@ public sealed class CompanionServer : IAsyncDisposable
           await update;
         }
       }
+      catch (Exception ex) when (ex is WebSocketException or ConnectionAbortedException or ObjectDisposedException ||
+                                 (ex is OperationCanceledException && authCts.IsCancellationRequested))
+      {
+        // Der Browser kann auch während einer Testantwort oder eines
+        // Discord-Befehls die Verbindung schließen.
+      }
       finally
       {
         _activeSockets.TryRemove(socketId, out _);
@@ -307,7 +313,7 @@ public sealed class CompanionServer : IAsyncDisposable
         else if (authCts.IsCancellationRequested && !ctx.RequestAborted.IsCancellationRequested)
         {
           Logger.Warn(
-            $"Closed socket without a valid token after {UnauthenticatedSocketTimeout.TotalSeconds:0} seconds (origin '{origin}').");
+            $"Closed socket without a valid token after {UnauthenticatedSocketTimeout.TotalSeconds:0} seconds.");
         }
         else
         {
@@ -490,7 +496,8 @@ public sealed class CompanionServer : IAsyncDisposable
     WebSocket? ws;
     lock (_sourceSync)
     {
-      if (_sources.SelectedId is not int socketId || !_authenticatedSockets.TryGetValue(socketId, out ws))
+      if (!IsRunning || _sources.Selected is not { } selected || !selected.IsCurrent(_clock.GetUtcNow(), _settings) ||
+          !_authenticatedSockets.TryGetValue(selected.SourceId, out ws))
       {
         Logger.Info($"Player command '{command}' not sent: no selected source.");
         return false;
@@ -507,7 +514,7 @@ public sealed class CompanionServer : IAsyncDisposable
       Logger.Info($"Player command '{command}' sent to {targetLabel}.");
       return true;
     }
-    catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ConnectionAbortedException)
+    catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ConnectionAbortedException or ObjectDisposedException)
     {
       Logger.Warn($"Player command '{command}' could not be sent to {targetLabel}: {ex.Message}");
       return false;
@@ -675,27 +682,13 @@ public sealed class CompanionServer : IAsyncDisposable
 
     while (true)
     {
-      WebSocketReceiveResult result;
-
-      try
-      {
-        result = await ws.ReceiveAsync(buffer, ct);
-      }
-      catch (ConnectionAbortedException)
-      {
-        return null;
-      }
-      catch (OperationCanceledException)
-      {
-        return null;
-      }
-      catch (WebSocketException)
-      {
-        return null;
-      }
-
+      var result = await ws.ReceiveAsync(buffer, ct);
       if (result.MessageType == WebSocketMessageType.Close)
+      {
+        if (ws.State == WebSocketState.CloseReceived)
+          await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, ct);
         return null;
+      }
 
       if (result.MessageType != WebSocketMessageType.Text)
         return null;
@@ -794,10 +787,7 @@ public sealed class CompanionServer : IAsyncDisposable
   }
 
   private static string NormalizeText(string? value, int maxLength)
-  {
-    var normalized = (value ?? string.Empty).Trim();
-    return normalized.Length <= maxLength ? normalized : normalized[..maxLength];
-  }
+      => PresenceService.Clamp(value ?? string.Empty, maxLength);
 
   private static string? NormalizeOptionalText(string? value, int maxLength)
   {

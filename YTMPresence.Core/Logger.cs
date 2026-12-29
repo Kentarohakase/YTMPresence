@@ -9,7 +9,7 @@ public static class Logger
 
   private static readonly object SyncRoot = new();
 
-  private static bool _initialized;
+  private static volatile bool _initialized;
   private static string _logDirectory = string.Empty;
   private static string _currentLogFilePath = string.Empty;
 
@@ -30,13 +30,24 @@ public static class Logger
         return;
 
       _logDirectory = logDirectory;
-      Directory.CreateDirectory(_logDirectory);
-
-      _currentLogFilePath = Path.Combine(_logDirectory, "app.log");
+      _currentLogFilePath = PrepareLogFile(logDirectory);
       _initialized = true;
-
-      WriteInternal("INFO", $"Logger initialized. Log file: {_currentLogFilePath}");
     }
+  }
+
+  internal static string PrepareLogFile(string directory)
+  {
+    var path = Path.Combine(directory, "app.log");
+    try
+    {
+      Directory.CreateDirectory(directory);
+      WriteInternal(path, "INFO", "Logger initialized.");
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+      // Auch bei einer schreibgeschützten Logdatei muss die App starten.
+    }
+    return path;
   }
 
   public static string GetLogDirectoryPath()
@@ -83,7 +94,7 @@ public static class Logger
       {
         RollIfNeeded();
 
-        WriteInternal(level, message);
+        WriteInternal(_currentLogFilePath, level, message);
       }
       catch
       {
@@ -92,10 +103,10 @@ public static class Logger
     }
   }
 
-  private static void WriteInternal(string level, string message)
+  private static void WriteInternal(string path, string level, string message)
   {
     var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
-    File.AppendAllText(_currentLogFilePath, line, Encoding.UTF8);
+    File.AppendAllText(path, line, Encoding.UTF8);
   }
 
   private static void RollIfNeeded()
