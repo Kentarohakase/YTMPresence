@@ -98,9 +98,14 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Inno Setup exited with $($install.ExitCode)." }
 
           $iscc = Join-Path $dir 'ISCC.exe'
-          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($iscc)
-          if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $version) {
-            throw "Unexpected Inno Setup compiler version $($info.FileVersion)."
+          # ISCC.exe reports 0.0.0.0 in its file metadata. Query the loaded
+          # compiler engine with a minimal script and disable installer output.
+          $probe = @('[Setup]', 'AppName=VersionCheck', 'AppVersion=1', 'DefaultDirName={tmp}\VersionCheck') |
+            & $iscc /O- -
+          $probe
+          $pattern = '^Compiler engine version: .* ' + [regex]::Escape($version) + '(?: |$)'
+          if ($LASTEXITCODE -ne 0 -or !($probe -match $pattern)) {
+            throw "Could not confirm Inno Setup compiler version $version."
           }
           "INNO_SETUP_COMPILER=$iscc" >> $env:GITHUB_ENV
 
