@@ -1,6 +1,6 @@
 # YTMPresence Roadmap
 
-The 1.7.0 plan was updated on **2026-12-16**. The planning and release status review on 2026-11-15 used **1.6.0** (`main` at `814028c`), published on GitHub on 2026-11-15. The review on 2026-11-02 started from 1.4.0.
+The 1.7.0 plan was updated on **2026-12-29**. The planning and release status review on 2026-11-15 used **1.6.0** (`main` at `814028c`), published on GitHub on 2026-11-15. The review on 2026-11-02 started from 1.4.0.
 
 This roadmap replaces the draft of 2026-10-12. Release numbers indicate the proposed order of work; they do not promise delivery dates.
 
@@ -40,7 +40,7 @@ This roadmap replaces the draft of 2026-10-12. Release numbers indicate the prop
 | 3 | In 1.5.1, `CompanionServer.SendPlayerCommandAsync` sends every command to all authenticated connections. **Fixed and published in 1.6.0.** | With two browsers or profiles on 1.5.1, one mini-player click controls both. | P1 |
 | 4 | In 1.5.0, Discord `ERROR` replies were only logged ([DiscordIpcClient](YTMPresence.Core/DiscordIpcClient.cs)). Replies were not matched to the request nonce, and success was assumed once the frame was written. **Published in 1.5.1:** reply matching and waiting for READY before sending, which fixes the lost first presence after each connection. | Older companions can report success while Discord shows nothing. | P1 |
 | 5 | During 1.5.0 preparation, the release workflow ran both test suites but omitted the extension archive check and `web-ext lint`, which ran only in CI. Both workflows pinned Node 20, which reached end of life in April 2026. **Fixed and published in 1.5.0.** | Earlier release workflows could publish an archive that CI would have rejected. | P2 |
-| 6 | Before 1.5.0, the Firefox package declared `strict_min_version` 126 but used `data_collection_permissions`, which needs Firefox 140, so `web-ext lint` warned. **Minimum raised to 140 and published in 1.5.0.** One lint warning remains for Firefox for Android, which only supports the key from 142; the package does not target Android, and 142 as the minimum would exclude Firefox ESR 140. Firefox still has no persistent install path. | Firefox remains a developer option. | P2 |
+| 6 | Firefox Desktop supports `data_collection_permissions` from version 140. The linter also checks Android, where the key requires version 142. The 1.7.0 package sets the shared minimum to 142 and keeps the desktop target. | Firefox still requires a temporary installation. | P2 |
 | 7 | The store listing was originally submitted only in German, although the extension defaults to English. **The 2026-11-02 record says an English listing was added to the 1.5.0 submission.** See [CHROME_WEB_STORE.md](docs/CHROME_WEB_STORE.md); current publication of that submission is unverified. | Confirm that the submitted English listing is available to store users. | P2 |
 
 ## Principles
@@ -90,13 +90,14 @@ Goal: store users get the 1.6.0 extension, and the store pages describe the curr
 
 ## 1.7.0: support and compatibility
 
-The Windows changes are unreleased. The extension features below shipped earlier in 1.6.1.
+The Windows changes and the new Firefox minimum are unreleased. The popup and setup features shipped in 1.6.1.
 
 - [x] Show a notice in the popup and options when the connected companion is older than the version the extension was tested with, or reports no version, with a link to the GitHub releases. Published in 1.6.1.
 - [x] Add **Copy diagnostics** to the extension popup: versions, installation type, browser, connection and track state, without the token or track titles. When the clipboard is unavailable, show the text for manual copying. Published in 1.6.1.
 - [x] Open the setup guide on first install when no token is stored; updates leave existing installations alone. Published in 1.6.1.
 - [x] Add a bug-report issue template asking for both versions, the browser, reproduction steps and an optional redacted diagnostics export.
-- [x] Remove the Windows mini player and its saved window settings (unreleased). Playback controls stay in YouTube Music. Only the version number changed in the extension. The WebSocket protocol is unchanged. On 2026-12-16, the maintainer [confirmed](docs/RELEASE_QA.md#upgrade-from-165) that Discord followed track changes and seeks with all companion windows closed. After a Discord restart, Rich Presence returned during playback or when the maintainer resumed a paused track.
+- [x] Set the Firefox minimum to 142 and check the extracted manifest for desktop-only compatibility.
+- [x] Remove the Windows mini player and its saved window settings (unreleased). Playback controls stay in YouTube Music. The WebSocket protocol is unchanged. On 2026-12-16, the maintainer [confirmed](docs/RELEASE_QA.md#upgrade-from-165) that Discord followed track changes and seeks with all companion windows closed. After a Discord restart, Rich Presence returned during playback or when the maintainer resumed a paused track.
 - [x] Put **Show in Discord**, **Copy song link** and **Open YouTube Music** at the top of the tray actions. Keep the local connection when sharing is off and retry unconfirmed clears.
 - [x] Distinguish an authenticated extension, current playback and Discord's last reply. Check the original report time when changing sources.
 - [x] Save tray and window changes independently. Include all three ad choices in the tray and keep the token masked in settings and setup.

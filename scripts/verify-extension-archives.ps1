@@ -204,6 +204,14 @@ if (-not ($firefoxManifest.PSObject.Properties.Name -contains "browser_specific_
     throw "Firefox archive is missing browser_specific_settings."
 }
 
+$firefoxSettings = $firefoxManifest.browser_specific_settings
+if ($firefoxSettings.gecko.strict_min_version -ne "142.0") {
+    throw "The Firefox archive must declare Firefox 142.0 as its minimum version."
+}
+if ($firefoxSettings.PSObject.Properties.Name -contains "gecko_android") {
+    throw "The desktop extension must not declare Android support."
+}
+
 Write-Host ""
 Write-Host "Extension archives verified." -ForegroundColor Green
 Write-Host "  Chromium: $chromiumDir"

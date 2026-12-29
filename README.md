@@ -19,7 +19,7 @@ GitHub releases and Chrome Web Store updates are published separately. See the d
 ### Requirements
 
 - Windows (x64) with the Discord desktop app.
-- Chrome or Edge 116 or later, or Firefox 140 or later.
+- Chrome or Edge 116 or later, or Firefox Desktop 142 or later.
 - Version 1.5.0 and later include .NET in the setup and ZIP; no separate runtime installation is needed.
 - Version 1.4.0 and earlier require both x64 runtimes from the [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0):
   - **.NET Desktop Runtime 10**
@@ -67,7 +67,7 @@ The extension follows the browser language and the companion follows the Windows
 
 #### Firefox Desktop
 
-For Firefox Desktop 140 and later, use the Firefox archive from the release:
+Firefox Desktop 142 or later can load the Firefox archive from the release.
 
 1. Extract `YTMPresence-extension-firefox.zip`.
 2. Open `about:debugging#/runtime/this-firefox`.
@@ -198,7 +198,7 @@ artifacts\release\extension\
 artifacts\release\SHA256SUMS.txt
 ```
 
-`YTMPresence-extension.zip` is the Chromium variant (Chrome/Edge); `YTMPresence-extension-firefox.zip` contains the same package with `browser_specific_settings` for Firefox (version 140 and later).
+Use `YTMPresence-extension.zip` for Chrome and Edge. The `YTMPresence-extension-firefox.zip` archive includes the manifest for Firefox Desktop 142 and later.
 
 Release builds use Inno Setup and retain the file name `YTMPresence-<version>-win-x64-setup.exe` for compatibility with the in-app updater.
 

@@ -13,6 +13,7 @@ Dates for published GitHub releases use Europe/Vienna time. The [GitHub release 
 
 ### Changed
 
+- The Firefox extension now requires Firefox Desktop 142 or later. If you use Firefox 140 or 141, update your browser before loading the new archive.
 - The tray shows the selected source, track and last Discord result. The **Display** submenu groups the pause setting with all three ad options.
 - Settings, diagnostics, setup and the update window use wrapping and scrolling to keep controls within reach at higher Windows display scales.
 - Settings and setup keep the token masked. Copy it when you need to connect an extension.
@@ -31,7 +32,6 @@ Dates for published GitHub releases use Europe/Vienna time. The [GitHub release 
 ### Notes
 
 - On first start, the companion removes the saved mini-player window settings. You can keep your existing extension and token.
-- The browser extension is unchanged apart from its version number.
 
 ## [1.6.5] - 2026-11-16
 
